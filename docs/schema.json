@@ -32,12 +32,14 @@
               "timezone": {
                 "title": "Date timezone",
                 "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#timezone",
-                "type": "string"
+                "type": "string",
+                "default": "UTC"
               },
               "custom_format": {
                 "title": "Custom format",
-                "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options#custom_format",
-                "type": "string"
+                "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#custom_format",
+                "type": "string",
+                "default": "%d. %B %Y"
               },
               "locale": {
                 "title": "Date locale",
@@ -61,7 +63,7 @@
                 "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#exclude",
                 "type": "array",
                 "items": {
-                  "pattern": "(\\*|\\.md)$"
+                  "type": "string"
                 }
               },
               "enabled": {
