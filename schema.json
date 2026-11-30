@@ -32,12 +32,14 @@
               "timezone": {
                 "title": "Date timezone",
                 "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#timezone",
-                "type": "string"
+                "type": "string",
+                "default": "UTC"
               },
               "custom_format": {
                 "title": "Custom format",
-                "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options#custom_format",
-                "type": "string"
+                "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#custom_format",
+                "type": "string",
+                "default": "%d. %B %Y"
               },
               "locale": {
                 "title": "Date locale",
@@ -61,12 +63,35 @@
                 "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#exclude",
                 "type": "array",
                 "items": {
-                  "pattern": "(\\*|\\.md)$"
+                  "type": "string"
                 }
               },
               "enabled": {
                 "title": "Enable plugin",
                 "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#enabled",
+                "type": "boolean",
+                "default": true
+              },
+              "strict": {
+                "title": "Fail when git information is missing",
+                "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#strict",
+                "type": "boolean",
+                "default": true
+              },
+              "enable_git_follow": {
+                "title": "Follow renames in the git log",
+                "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#enable_git_follow",
+                "type": "boolean",
+                "default": true
+              },
+              "ignored_commits_file": {
+                "title": "File with commit hashes to ignore",
+                "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#ignored_commits_file",
+                "type": "string"
+              },
+              "enable_parallel_processing": {
+                "title": "Collect dates in parallel",
+                "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#enable_parallel_processing",
                 "type": "boolean",
                 "default": true
               }
