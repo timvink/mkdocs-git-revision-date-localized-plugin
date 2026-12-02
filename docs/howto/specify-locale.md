@@ -41,7 +41,17 @@ locale: en
 # Page title
 ```
 
-## 3. Site locale set by your theme
+## 3. Site locale set by this plugin
+
+Of course `locale` is an [option](../options.md) for this plugin also.
+
+```yaml
+plugins:
+- git-revision-date-localized:
+    locale: en
+```
+
+## 4. Site locale set by your theme
 
 Some [MkDocs Themes](https://github.com/mkdocs/mkdocs/wiki/MkDocs-Themes) support [localization](https://www.mkdocs.org/user-guide/localizing-your-theme/) by setting a `locale` or `language` option. See for example the [Changing the language](https://squidfunk.github.io/mkdocs-material/setup/changing-the-language/) section of [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/).
 
@@ -51,16 +61,6 @@ Example:
 # mkdocs.yml
 theme:
   language: en
-```
-
-## 4. Site locale set by this plugin
-
-Of course `locale` is an [option](../options.md) for this plugin also.
-
-```yaml
-plugins:
-- git-revision-date-localized:
-    locale: en
 ```
 
 ## 5. Fallback locale
