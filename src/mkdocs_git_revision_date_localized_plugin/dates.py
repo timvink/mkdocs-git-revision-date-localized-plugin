@@ -27,8 +27,6 @@ STRFTIME_TO_BABEL = {
     "%p": "a",  # AM/PM
     "%S": "ss",  # Second zero-padded
     "%-S": "s",  # Second
-    "%w": "e",  # Weekday as number
-    "%W": "w",  # Week of year
     "%x": "",  # Locale's date (not directly mappable)
     "%X": "",  # Locale's time (not directly mappable)
     "%y": "yy",  # Year without century
@@ -36,6 +34,10 @@ STRFTIME_TO_BABEL = {
     "%z": "Z",  # UTC offset
     "%Z": "z",  # Timezone name
 }
+
+# Directives Babel has no pattern for. They are numbers that do not depend on the
+# locale, so they are filled in with strftime itself.
+STRFTIME_ONLY = ("%w", "%U", "%W")
 
 
 def get_date_formats(
@@ -82,7 +84,9 @@ def get_date_formats(
         "iso_date": loc_revision_date.strftime("%Y-%m-%d"),
         "iso_datetime": loc_revision_date.strftime("%Y-%m-%d %H:%M:%S"),
         "timeago": f'<span class="timeago" datetime="{loc_revision_date.isoformat()}" locale="{locale}"></span>',
-        "custom": format_datetime(loc_revision_date, format=strftime_to_babel_format(custom_format), locale=locale),
+        "custom": format_datetime(
+            loc_revision_date, format=strftime_to_babel_format(custom_format, loc_revision_date), locale=locale
+        ),
     }
 
 
@@ -113,7 +117,7 @@ def quote_babel_literal(text: str) -> str:
     return text
 
 
-def strftime_to_babel_format(fmt: str) -> str:
+def strftime_to_babel_format(fmt: str, date: datetime | None = None) -> str:
     """
     Convert strftime format string to Babel format pattern.
 
@@ -123,6 +127,8 @@ def strftime_to_babel_format(fmt: str) -> str:
 
     Args:
         fmt (str): strftime format string
+        date (datetime | None): date to fill in the directives listed in STRFTIME_ONLY.
+            Without it, those directives are kept as literal text.
 
     Returns:
         str: Babel format pattern
@@ -144,6 +150,11 @@ def strftime_to_babel_format(fmt: str) -> str:
         # '%%' is an escaped percent sign, which is literal text
         if fmt[i : i + 2] == "%%":
             literal.append("%")
+            i += 2
+            continue
+
+        if date is not None and fmt[i : i + 2] in STRFTIME_ONLY:
+            literal.append(date.strftime(fmt[i : i + 2]))
             i += 2
             continue
 
