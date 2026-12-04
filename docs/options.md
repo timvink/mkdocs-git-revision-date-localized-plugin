@@ -36,7 +36,7 @@ November 28, 2019 13:57:28  # type: datetime
 
 ## `custom_format`
 
-Default is `%d. %B %Y`. The date format used when `type: custom`. Uses python's `strftime` directives, see the [cheatsheat](https://strftime.org/) for details.
+Default is `%d. %B %Y`. The date format used when `type: custom`. Uses python's `strftime` directives, see the [cheatsheet](https://strftime.org/) for details. Unsupported directives are kept as literal text.
 
 Any text around the directives is kept as-is, so you can write things like:
 
@@ -49,7 +49,7 @@ Any text around the directives is kept as-is, so you can write things like:
         custom_format: "Last edited on %d %B %Y"
   ```
 
-Note that the month and weekday names are translated using the [`locale`](#locale), but any literal text you add is not.
+Note that the month and weekday names, AM/PM, and the date and time formats of `%c`, `%x` and `%X` follow the [`locale`](#locale), but any literal text you add is not translated.
 
 ## `timezone`
 

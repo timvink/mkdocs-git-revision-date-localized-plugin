@@ -1,7 +1,8 @@
+from collections.abc import Callable
 from datetime import datetime, timezone
 from typing import Any
 
-from babel.dates import format_date, format_datetime, get_timezone
+from babel.dates import format_date, format_datetime, format_time, get_timezone
 
 # Dictionary mapping strftime directives to Babel format patterns.
 # Directives are matched longest-first, so '%-d' wins over '%d'.
@@ -10,16 +11,15 @@ STRFTIME_TO_BABEL = {
     "%A": "EEEE",  # Weekday full
     "%b": "MMM",  # Month abbreviated
     "%B": "MMMM",  # Month full
-    "%c": "",  # Locale's date and time (not directly mappable)
     "%d": "dd",  # Day of month zero-padded
     "%-d": "d",  # Day of month
-    "%e": "d",  # Day of month space-padded
     "%f": "SSSSSS",  # Microsecond
     "%H": "HH",  # Hour 24h zero-padded
     "%-H": "H",  # Hour 24h
     "%I": "hh",  # Hour 12h zero-padded
     "%-I": "h",  # Hour 12h
-    "%j": "DDD",  # Day of year
+    "%j": "DDD",  # Day of year zero-padded
+    "%-j": "D",  # Day of year
     "%m": "MM",  # Month zero-padded
     "%-m": "M",  # Month
     "%M": "mm",  # Minute zero-padded
@@ -27,17 +27,27 @@ STRFTIME_TO_BABEL = {
     "%p": "a",  # AM/PM
     "%S": "ss",  # Second zero-padded
     "%-S": "s",  # Second
-    "%x": "",  # Locale's date (not directly mappable)
-    "%X": "",  # Locale's time (not directly mappable)
     "%y": "yy",  # Year without century
     "%Y": "yyyy",  # Year with century
-    "%z": "Z",  # UTC offset
-    "%Z": "z",  # Timezone name
+    "%z": "Z",  # UTC offset +HHMM
+    "%:z": "xxx",  # UTC offset +HH:MM
 }
 
-# Directives Babel has no pattern for. They are numbers that do not depend on the
-# locale, so they are filled in with strftime itself.
-STRFTIME_ONLY = ("%w", "%U", "%W")
+# Directives Babel has no matching pattern for. They are filled in from the date
+# itself and passed to Babel as literal text.
+STRFTIME_FILLED: dict[str, Callable[[datetime, str], str]] = {
+    "%c": lambda d, locale: format_datetime(d, format="medium", locale=locale),  # Locale's date and time
+    "%x": lambda d, locale: format_date(d, format="short", locale=locale),  # Locale's date
+    "%X": lambda d, locale: format_time(d, format="medium", locale=locale),  # Locale's time
+    "%e": lambda d, locale: f"{d.day:2d}",  # Day of month space-padded
+    "%w": lambda d, locale: str(d.isoweekday() % 7),  # Weekday, Sunday is 0
+    "%u": lambda d, locale: str(d.isoweekday()),  # ISO weekday, Monday is 1
+    "%U": lambda d, locale: d.strftime("%U"),  # Week of year, weeks start on Sunday
+    "%W": lambda d, locale: d.strftime("%W"),  # Week of year, weeks start on Monday
+    "%V": lambda d, locale: f"{d.isocalendar().week:02d}",  # ISO week
+    "%G": lambda d, locale: f"{d.isocalendar().year:04d}",  # ISO year
+    "%Z": lambda d, locale: d.tzname() or "",  # Timezone name
+}
 
 
 def get_date_formats(
@@ -85,7 +95,7 @@ def get_date_formats(
         "iso_datetime": loc_revision_date.strftime("%Y-%m-%d %H:%M:%S"),
         "timeago": f'<span class="timeago" datetime="{loc_revision_date.isoformat()}" locale="{locale}"></span>',
         "custom": format_datetime(
-            loc_revision_date, format=strftime_to_babel_format(custom_format, loc_revision_date), locale=locale
+            loc_revision_date, format=strftime_to_babel_format(custom_format, loc_revision_date, locale), locale=locale
         ),
     }
 
@@ -117,7 +127,7 @@ def quote_babel_literal(text: str) -> str:
     return text
 
 
-def strftime_to_babel_format(fmt: str, date: datetime | None = None) -> str:
+def strftime_to_babel_format(fmt: str, date: datetime, locale: str = "en") -> str:
     """
     Convert strftime format string to Babel format pattern.
 
@@ -127,8 +137,8 @@ def strftime_to_babel_format(fmt: str, date: datetime | None = None) -> str:
 
     Args:
         fmt (str): strftime format string
-        date (datetime | None): date to fill in the directives listed in STRFTIME_ONLY.
-            Without it, those directives are kept as literal text.
+        date (datetime): date to fill in the directives listed in STRFTIME_FILLED
+        locale (str): locale for the filled-in directives that depend on it
 
     Returns:
         str: Babel format pattern
@@ -153,14 +163,13 @@ def strftime_to_babel_format(fmt: str, date: datetime | None = None) -> str:
             i += 2
             continue
 
-        if date is not None and fmt[i : i + 2] in STRFTIME_ONLY:
-            literal.append(date.strftime(fmt[i : i + 2]))
-            i += 2
-            continue
-
         # Match the longest directive first, so '%-d' is not read as '%' + '-d'
         for length in (3, 2):
             directive = fmt[i : i + length]
+            if directive in STRFTIME_FILLED:
+                literal.append(STRFTIME_FILLED[directive](date, locale))
+                i += length
+                break
             if directive in STRFTIME_TO_BABEL:
                 flush_literal()
                 result.append(STRFTIME_TO_BABEL[directive])

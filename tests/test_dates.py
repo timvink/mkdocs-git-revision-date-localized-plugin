@@ -1,3 +1,4 @@
+import sys
 from datetime import datetime, timezone
 
 import pytest
@@ -134,20 +135,66 @@ def test_custom_format_keeps_literal_text(custom_format, expected):
     assert get_date_formats(0, custom_format=custom_format)["custom"] == expected
 
 
+# Directives whose output does not depend on the locale, so they must match strftime exactly
+LOCALE_INDEPENDENT_DIRECTIVES = (
+    "%d %-d %e %f %H %-H %I %-I %j %-j %m %-m %M %-M %S %-S %y %Y %z %:z %Z %w %u %U %W %V %G"
+)
+
+
+@pytest.mark.parametrize("time_zone", ["UTC", "Europe/Amsterdam", "America/New_York", "Asia/Kolkata"])
+def test_custom_format_matches_strftime(time_zone):
+    """Every day from 1970 to 2040 at a varying time gives the same result as strftime."""
+    unsupported = set()
+    if sys.version_info < (3, 12):
+        unsupported |= {"%:z"}
+    if sys.platform == "win32":
+        unsupported |= {"%-d", "%-H", "%-I", "%-j", "%-m", "%-M", "%-S", "%e"}
+    # Leave out what this platform's strftime cannot do, as there is nothing to compare against
+    directives = " ".join(d for d in LOCALE_INDEPENDENT_DIRECTIVES.split() if d not in unsupported)
+
+    for unix_timestamp in range(0, 2208988800, 86400 + 3607):
+        date = datetime.fromtimestamp(unix_timestamp, tz=timezone.utc).astimezone(get_timezone(time_zone))
+        result = get_date_formats(unix_timestamp, time_zone=time_zone, custom_format=directives)["custom"]
+        assert result == date.strftime(directives), date
+
+
 @pytest.mark.parametrize(
     "unix_timestamp, expected",
     [
         # Sunday 4 January 1970, the first Sunday and before the first Monday of the year
-        (3 * 86400, "0 01 00"),
+        (3 * 86400, "0 7 01 00 01 1970"),
         # Sunday 11 January 1970
-        (10 * 86400, "0 02 01"),
+        (10 * 86400, "0 7 02 01 02 1970"),
         # Tuesday 14 November 2023
-        (1700000000, "2 46 46"),
+        (1700000000, "2 2 46 46 46 2023"),
+        # Friday 1 January 2021, which belongs to ISO week 53 of 2020
+        (1609459200, "5 5 00 00 53 2020"),
     ],
 )
-def test_custom_format_weekday_and_week_numbers_match_strftime(unix_timestamp, expected):
-    """%w, %U and %W have no Babel equivalent, so they must give the same numbers as strftime."""
-    assert get_date_formats(unix_timestamp, locale="en", custom_format="%w %U %W")["custom"] == expected
+def test_custom_format_weekday_and_week_numbers(unix_timestamp, expected):
+    assert get_date_formats(unix_timestamp, custom_format="%w %u %U %W %V %G")["custom"] == expected
+
+
+def test_custom_format_space_padded_day():
+    assert get_date_formats(0, custom_format="[%e]")["custom"] == "[ 1]"
+
+
+def test_custom_format_timezone():
+    result = get_date_formats(1700000000, time_zone="Europe/Amsterdam", custom_format="%H:%M %Z %z %:z")["custom"]
+    assert result == "23:13 CET +0100 +01:00"
+
+
+@pytest.mark.parametrize(
+    "locale, expected",
+    [
+        ("en", "Nov 14, 2023, 11:13:20\u202fPM|11/14/23|11:13:20\u202fPM"),
+        ("nl", "14 nov 2023, 23:13:20|14-11-2023|23:13:20"),
+    ],
+)
+def test_custom_format_locale_date_and_time(locale, expected):
+    """%c, %x and %X use the locale's own date and time formats."""
+    result = get_date_formats(1700000000, locale=locale, time_zone="Europe/Amsterdam", custom_format="%c|%x|%X")
+    assert result["custom"] == expected
 
 
 def test_custom_format_literal_text_is_not_translated():
@@ -163,7 +210,9 @@ def test_custom_format_literal_text_is_not_translated():
         ("It's %B", "'It''s 'MMMM"),
         ("%-d", "d"),
         ("%%", "%"),
+        # Filled-in directives become literal text
+        ("%e %B", " 1 MMMM"),
     ],
 )
 def test_strftime_to_babel_format(custom_format, expected_pattern):
-    assert strftime_to_babel_format(custom_format) == expected_pattern
+    assert strftime_to_babel_format(custom_format, datetime(1970, 1, 1)) == expected_pattern
