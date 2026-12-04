@@ -134,6 +134,22 @@ def test_custom_format_keeps_literal_text(custom_format, expected):
     assert get_date_formats(0, custom_format=custom_format)["custom"] == expected
 
 
+@pytest.mark.parametrize(
+    "unix_timestamp, expected",
+    [
+        # Sunday 4 January 1970, the first Sunday and before the first Monday of the year
+        (3 * 86400, "0 01 00"),
+        # Sunday 11 January 1970
+        (10 * 86400, "0 02 01"),
+        # Tuesday 14 November 2023
+        (1700000000, "2 46 46"),
+    ],
+)
+def test_custom_format_weekday_and_week_numbers_match_strftime(unix_timestamp, expected):
+    """%w, %U and %W have no Babel equivalent, so they must give the same numbers as strftime."""
+    assert get_date_formats(unix_timestamp, locale="en", custom_format="%w %U %W")["custom"] == expected
+
+
 def test_custom_format_literal_text_is_not_translated():
     """Literal text is passed through as-is, whatever the locale."""
     assert get_date_formats(0, locale="fr", custom_format="Mise a jour %d %B")["custom"] == "Mise a jour 01 janvier"
