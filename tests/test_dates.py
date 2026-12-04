@@ -181,7 +181,7 @@ def test_custom_format_space_padded_day():
     assert get_date_formats(0, custom_format="[%e]")["custom"] == "[ 1]"
 
 
-def test_custom_format_timezone():
+def test_custom_format_time_zone():
     result = get_date_formats(1700000000, time_zone="Europe/Amsterdam", custom_format="%H:%M %Z %z %:z")["custom"]
     assert result == "23:13 CET +0100 +01:00"
 
@@ -189,14 +189,15 @@ def test_custom_format_timezone():
 @pytest.mark.parametrize(
     "locale, expected",
     [
-        ("en", "Nov 14, 2023, 11:13:20\u202fPM|11/14/23|11:13:20\u202fPM"),
+        ("en", "Nov 14, 2023, 11:13:20 PM|11/14/23|11:13:20 PM"),
         ("nl", "14 nov 2023, 23:13:20|14-11-2023|23:13:20"),
     ],
 )
 def test_custom_format_locale_date_and_time(locale, expected):
     """%c, %x and %X use the locale's own date and time formats."""
     result = get_date_formats(1700000000, locale=locale, time_zone="Europe/Amsterdam", custom_format="%c|%x|%X")
-    assert result["custom"] == expected
+    # Newer CLDR data puts a narrow no-break space before AM/PM
+    assert result["custom"].replace("\u202f", " ") == expected
 
 
 def test_custom_format_literal_text_is_not_translated():
