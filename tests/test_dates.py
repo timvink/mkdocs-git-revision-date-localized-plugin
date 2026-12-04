@@ -1,11 +1,11 @@
 import sys
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from babel.core import UnknownLocaleError
 from babel.dates import get_timezone
 
-from mkdocs_git_revision_date_localized_plugin.dates import get_date_formats
+from mkdocs_git_revision_date_localized_plugin.dates import format_custom, get_date_formats
 
 
 def test_get_dates():
@@ -154,10 +154,10 @@ def test_custom_format_matches_strftime(time_zone):
     # Leave out what this platform's strftime cannot do, as there is nothing to compare against
     directives = " ".join(d for d in LOCALE_INDEPENDENT_DIRECTIVES.split() if d not in unsupported)
 
-    for unix_timestamp in range(0, 2208988800, 86400 + 3607):
+    # Every 3 days and 1 hour covers every weekday, week number and day of the year
+    for unix_timestamp in range(0, 2208988800, 3 * 86400 + 3607):
         date = datetime.fromtimestamp(unix_timestamp, tz=timezone.utc).astimezone(get_timezone(time_zone))
-        result = get_date_formats(unix_timestamp, time_zone=time_zone, custom_format=directives)["custom"]
-        assert result == date.strftime(directives), date
+        assert format_custom(date, directives) == date.strftime(directives), date
 
 
 @pytest.mark.parametrize(
@@ -221,5 +221,5 @@ def test_custom_format_adjacent_directives(custom_format, expected):
 
 def test_custom_format_utc_offset_with_seconds():
     """Historical offsets can include seconds, such as Monrovia's -00:44:30 until 1972."""
-    result = get_date_formats(0, time_zone="Africa/Monrovia", custom_format="%z %:z")["custom"]
-    assert result == "-004430 -00:44:30"
+    date = datetime(1970, 1, 1, tzinfo=timezone(-timedelta(minutes=44, seconds=30)))
+    assert format_custom(date, "%z %:z") == "-004430 -00:44:30"
