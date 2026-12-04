@@ -5,7 +5,7 @@ import pytest
 from babel.core import UnknownLocaleError
 from babel.dates import get_timezone
 
-from mkdocs_git_revision_date_localized_plugin.dates import get_date_formats, strftime_to_babel_format
+from mkdocs_git_revision_date_localized_plugin.dates import get_date_formats
 
 
 def test_get_dates():
@@ -141,9 +141,11 @@ LOCALE_INDEPENDENT_DIRECTIVES = (
 )
 
 
-@pytest.mark.parametrize("time_zone", ["UTC", "Europe/Amsterdam", "America/New_York", "Asia/Kolkata"])
+@pytest.mark.parametrize(
+    "time_zone", ["UTC", "Europe/Amsterdam", "America/New_York", "Asia/Kolkata", "Africa/Monrovia"]
+)
 def test_custom_format_matches_strftime(time_zone):
-    """Every day from 1970 to 2040 at a varying time gives the same result as strftime."""
+    """Days from 1970 to 2040 at varying times give the same result as strftime."""
     unsupported = set()
     if sys.version_info < (3, 12):
         unsupported |= {"%:z"}
@@ -203,16 +205,21 @@ def test_custom_format_literal_text_is_not_translated():
 
 
 @pytest.mark.parametrize(
-    "custom_format, expected_pattern",
+    "custom_format, expected",
     [
-        ("%d. %B %Y", "dd. MMMM yyyy"),
-        ("Updated on %d", "'Updated on 'dd"),
-        ("It's %B", "'It''s 'MMMM"),
-        ("%-d", "d"),
-        ("%%", "%"),
-        # Filled-in directives become literal text
-        ("%e %B", " 1 MMMM"),
+        ("%d%d", "0101"),
+        ("%Y%y", "197070"),
+        ("%j%-j", "0011"),
+        ("%:z%:z", "+00:00+00:00"),
+        ("%B%A", "JanuaryThursday"),
     ],
 )
-def test_strftime_to_babel_format(custom_format, expected_pattern):
-    assert strftime_to_babel_format(custom_format, datetime(1970, 1, 1)) == expected_pattern
+def test_custom_format_adjacent_directives(custom_format, expected):
+    """Directives without a separator between them are formatted independently."""
+    assert get_date_formats(0, custom_format=custom_format)["custom"] == expected
+
+
+def test_custom_format_utc_offset_with_seconds():
+    """Historical offsets can include seconds, such as Monrovia's -00:44:30 until 1972."""
+    result = get_date_formats(0, time_zone="Africa/Monrovia", custom_format="%z %:z")["custom"]
+    assert result == "-004430 -00:44:30"

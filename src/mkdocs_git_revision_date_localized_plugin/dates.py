@@ -4,48 +4,56 @@ from typing import Any
 
 from babel.dates import format_date, format_datetime, format_time, get_timezone
 
-# Dictionary mapping strftime directives to Babel format patterns.
-# Directives are matched longest-first, so '%-d' wins over '%d'.
-STRFTIME_TO_BABEL = {
-    "%a": "EEE",  # Weekday abbreviated
-    "%A": "EEEE",  # Weekday full
-    "%b": "MMM",  # Month abbreviated
-    "%B": "MMMM",  # Month full
-    "%d": "dd",  # Day of month zero-padded
-    "%-d": "d",  # Day of month
-    "%f": "SSSSSS",  # Microsecond
-    "%H": "HH",  # Hour 24h zero-padded
-    "%-H": "H",  # Hour 24h
-    "%I": "hh",  # Hour 12h zero-padded
-    "%-I": "h",  # Hour 12h
-    "%j": "DDD",  # Day of year zero-padded
-    "%-j": "D",  # Day of year
-    "%m": "MM",  # Month zero-padded
-    "%-m": "M",  # Month
-    "%M": "mm",  # Minute zero-padded
-    "%-M": "m",  # Minute
-    "%p": "a",  # AM/PM
-    "%S": "ss",  # Second zero-padded
-    "%-S": "s",  # Second
-    "%y": "yy",  # Year without century
-    "%Y": "yyyy",  # Year with century
-    "%z": "Z",  # UTC offset +HHMM
-    "%:z": "xxx",  # UTC offset +HH:MM
-}
 
-# Directives Babel has no matching pattern for. They are filled in from the date
-# itself and passed to Babel as literal text.
-STRFTIME_FILLED: dict[str, Callable[[datetime, str], str]] = {
+def _babel(pattern: str) -> Callable[[datetime, str], str]:
+    """Format a single field with a Babel pattern, so it follows the locale."""
+    return lambda d, locale: format_datetime(d, format=pattern, locale=locale)
+
+
+def _utc_offset_with_colons(d: datetime, locale: str) -> str:
+    """Format the UTC offset as +HH:MM, or +HH:MM:SS when it has seconds."""
+    offset = d.strftime("%z")  # +HHMM, +HHMMSS or +HHMMSS.ffffff
+    return ":".join(filter(None, [offset[:3], offset[3:5], offset[5:7]])) + offset[7:]
+
+
+# Each strftime directive and how to format it. Locale-dependent directives use Babel,
+# the others are computed directly so they match strftime on every platform.
+# Directives are matched longest-first, so '%-d' wins over '%d'.
+DIRECTIVES: dict[str, Callable[[datetime, str], str]] = {
+    "%a": _babel("EEE"),  # Weekday abbreviated
+    "%A": _babel("EEEE"),  # Weekday full
+    "%b": _babel("MMM"),  # Month abbreviated
+    "%B": _babel("MMMM"),  # Month full
+    "%p": _babel("a"),  # AM/PM
     "%c": lambda d, locale: format_datetime(d, format="medium", locale=locale),  # Locale's date and time
     "%x": lambda d, locale: format_date(d, format="short", locale=locale),  # Locale's date
     "%X": lambda d, locale: format_time(d, format="medium", locale=locale),  # Locale's time
+    "%d": lambda d, locale: f"{d.day:02d}",  # Day of month zero-padded
+    "%-d": lambda d, locale: str(d.day),  # Day of month
     "%e": lambda d, locale: f"{d.day:2d}",  # Day of month space-padded
+    "%f": lambda d, locale: f"{d.microsecond:06d}",  # Microsecond
+    "%H": lambda d, locale: f"{d.hour:02d}",  # Hour 24h zero-padded
+    "%-H": lambda d, locale: str(d.hour),  # Hour 24h
+    "%I": lambda d, locale: f"{(d.hour - 1) % 12 + 1:02d}",  # Hour 12h zero-padded
+    "%-I": lambda d, locale: str((d.hour - 1) % 12 + 1),  # Hour 12h
+    "%j": lambda d, locale: f"{d.timetuple().tm_yday:03d}",  # Day of year zero-padded
+    "%-j": lambda d, locale: str(d.timetuple().tm_yday),  # Day of year
+    "%m": lambda d, locale: f"{d.month:02d}",  # Month zero-padded
+    "%-m": lambda d, locale: str(d.month),  # Month
+    "%M": lambda d, locale: f"{d.minute:02d}",  # Minute zero-padded
+    "%-M": lambda d, locale: str(d.minute),  # Minute
+    "%S": lambda d, locale: f"{d.second:02d}",  # Second zero-padded
+    "%-S": lambda d, locale: str(d.second),  # Second
+    "%y": lambda d, locale: f"{d.year % 100:02d}",  # Year without century
+    "%Y": lambda d, locale: f"{d.year:04d}",  # Year with century
     "%w": lambda d, locale: str(d.isoweekday() % 7),  # Weekday, Sunday is 0
     "%u": lambda d, locale: str(d.isoweekday()),  # ISO weekday, Monday is 1
     "%U": lambda d, locale: d.strftime("%U"),  # Week of year, weeks start on Sunday
     "%W": lambda d, locale: d.strftime("%W"),  # Week of year, weeks start on Monday
     "%V": lambda d, locale: f"{d.isocalendar().week:02d}",  # ISO week
     "%G": lambda d, locale: f"{d.isocalendar().year:04d}",  # ISO year
+    "%z": lambda d, locale: d.strftime("%z"),  # UTC offset +HHMM
+    "%:z": _utc_offset_with_colons,  # UTC offset +HH:MM
     "%Z": lambda d, locale: d.tzname() or "",  # Timezone name
 }
 
@@ -94,92 +102,43 @@ def get_date_formats(
         "iso_date": loc_revision_date.strftime("%Y-%m-%d"),
         "iso_datetime": loc_revision_date.strftime("%Y-%m-%d %H:%M:%S"),
         "timeago": f'<span class="timeago" datetime="{loc_revision_date.isoformat()}" locale="{locale}"></span>',
-        "custom": format_datetime(
-            loc_revision_date, format=strftime_to_babel_format(custom_format, loc_revision_date, locale), locale=locale
-        ),
+        "custom": format_custom(loc_revision_date, custom_format, locale),
     }
 
 
-def quote_babel_literal(text: str) -> str:
+def format_custom(date: datetime, fmt: str, locale: str = "en") -> str:
     """
-    Quote a run of literal text so Babel does not read it as a format pattern.
+    Format a date with a strftime format string, translating names using the locale.
 
-    In CLDR patterns every ASCII letter is reserved, so literal text containing
-    letters has to be wrapped in single quotes. A literal single quote is
-    escaped by doubling it.
+    Each directive is formatted on its own and any other text is kept as-is.
 
     Args:
-        text (str): Literal text to include in a Babel pattern.
-
-    Returns:
-        str: The text, safe to concatenate into a Babel pattern.
-    """
-    if not text:
-        return ""
-
-    text = text.replace("'", "''")
-
-    # Only letters are reserved, so leave punctuation and whitespace unquoted
-    # to keep the generated pattern readable.
-    if any(c.isascii() and c.isalpha() for c in text):
-        return f"'{text}'"
-
-    return text
-
-
-def strftime_to_babel_format(fmt: str, date: datetime, locale: str = "en") -> str:
-    """
-    Convert strftime format string to Babel format pattern.
-
-    Literal text between directives is quoted, so a format like
-    ``"Updated on %d %B"`` keeps the words "Updated on" intact instead of
-    having their letters interpreted as Babel pattern characters.
-
-    Args:
+        date (datetime): date to format
         fmt (str): strftime format string
-        date (datetime): date to fill in the directives listed in STRFTIME_FILLED
-        locale (str): locale for the filled-in directives that depend on it
+        locale (str): locale for the directives that depend on it
 
     Returns:
-        str: Babel format pattern
+        str: the formatted date
     """
     result = []
-    literal: list[str] = []
-
-    def flush_literal() -> None:
-        result.append(quote_babel_literal("".join(literal)))
-        literal.clear()
-
     i = 0
     while i < len(fmt):
-        if fmt[i] != "%":
-            literal.append(fmt[i])
-            i += 1
-            continue
-
-        # '%%' is an escaped percent sign, which is literal text
+        # '%%' is an escaped percent sign
         if fmt[i : i + 2] == "%%":
-            literal.append("%")
+            result.append("%")
             i += 2
             continue
 
         # Match the longest directive first, so '%-d' is not read as '%' + '-d'
         for length in (3, 2):
             directive = fmt[i : i + length]
-            if directive in STRFTIME_FILLED:
-                literal.append(STRFTIME_FILLED[directive](date, locale))
-                i += length
-                break
-            if directive in STRFTIME_TO_BABEL:
-                flush_literal()
-                result.append(STRFTIME_TO_BABEL[directive])
+            if fmt[i] == "%" and directive in DIRECTIVES:
+                result.append(DIRECTIVES[directive](date, locale))
                 i += length
                 break
         else:
-            # Unknown directive: keep it as literal text rather than letting
-            # Babel interpret the character as a pattern of its own.
-            literal.append(fmt[i])
+            # Literal text, or an unknown directive which is kept as-is
+            result.append(fmt[i])
             i += 1
 
-    flush_literal()
     return "".join(result)
