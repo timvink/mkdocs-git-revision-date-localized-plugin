@@ -75,12 +75,16 @@ def test_full_clone_on_ci_does_not_warn(monkeypatch, variable):
 
 
 @pytest.mark.parametrize("shallow", [True, False])
-def test_is_shallow_clone_without_is_shallow_repository(tmp_path, shallow):
+@pytest.mark.parametrize("unknown_flag", ["echoed", "error"])
+def test_is_shallow_clone_without_is_shallow_repository(tmp_path, shallow, unknown_flag):
     """git < 2.15 has no '--is-shallow-repository', so look for the 'shallow' file in the git dir."""
 
     class OldGit:
         def rev_parse(self, *args):
             if args == ("--is-shallow-repository",):
+                # git 2.14 prints the unknown flag back and exits 0
+                if unknown_flag == "echoed":
+                    return "--is-shallow-repository\n"
                 raise GitCommandError("rev-parse", 128)
             assert args == ("--absolute-git-dir",)
             return f"{tmp_path}\n"
