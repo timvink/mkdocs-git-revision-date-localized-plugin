@@ -5,8 +5,8 @@ from unittest.mock import patch
 
 import pytest
 from git import GitCommandError, GitCommandNotFound, InvalidGitRepositoryError, NoSuchPathError
-
 from helpers import capture_plugin_logs, init_test_repo
+
 from mkdocs_git_revision_date_localized_plugin.util import Util
 
 BUILD_TIME = 1800000000
@@ -43,7 +43,9 @@ def make_util(tmp_path, ignored: list[str] = (), **config) -> Util:
         pytest.param([1], 0, 1600000000, id="oldest-ignored"),
     ],
 )
-def test_ignored_commits_pick_newest_remaining_commit(page_history, tmp_path, ignore, expected_index, expected_timestamp):
+def test_ignored_commits_pick_newest_remaining_commit(
+    page_history, tmp_path, ignore, expected_index, expected_timestamp
+):
     _, page, hashes = page_history
     util = make_util(tmp_path, ignored=[hashes[i] for i in ignore])
 
@@ -103,6 +105,14 @@ def test_git_errors_fall_back_to_build_date(tmp_path, error):
 
     with patch.object(Util, "_get_repo", side_effect=error), patch("time.time", return_value=BUILD_TIME):
         assert util.get_git_commit_timestamp(str(tmp_path / "page.md")) == ("", BUILD_TIME)
+
+
+def test_dubious_ownership_raises_despite_fallback_to_build_date(tmp_path):
+    util = make_util(tmp_path, fallback_to_build_date=True)
+    error = GitCommandError("rev-parse", 128, stderr="fatal: detected dubious ownership in repository")
+
+    with patch.object(Util, "_get_repo", side_effect=error), pytest.raises(GitCommandError):
+        util.get_git_commit_timestamp(str(tmp_path / "page.md"))
 
 
 @pytest.mark.parametrize("error", GIT_ERRORS)
