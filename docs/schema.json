@@ -73,7 +73,7 @@
                 "default": true
               },
               "strict": {
-                "title": "Fail when git information is missing",
+                "title": "Log problems as warnings instead of info",
                 "markdownDescription": "https://timvink.github.io/mkdocs-git-revision-date-localized-plugin/options/#strict",
                 "type": "boolean",
                 "default": true
