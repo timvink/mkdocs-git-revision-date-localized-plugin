@@ -8,8 +8,8 @@ For example:
 April 27, 2021                # `locale: en` with `type: date` (default)
 April 27, 2021 13:11:28       # `locale: en` with `type: datetime`
 2 weeks ago                   # `locale: en` with `type: timeago`
-27 de marzo de 2021           # `locale: es` with `type: date`
-27 de marzo de 2021 13:57:28  # `locale: es` with `type: datetime`
+27 de abril de 2021           # `locale: es` with `type: date`
+27 de abril de 2021 13:11:28  # `locale: es` with `type: datetime`
 hace 2 semanas                # `locale: es` with `type: timeago`
 ```
 

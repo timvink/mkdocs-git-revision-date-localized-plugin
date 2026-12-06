@@ -29,7 +29,7 @@ Default is `date`. The format of the date to be displayed. Valid values are `dat
 November 28, 2019           # type: date (default)
 November 28, 2019 13:57:28  # type: datetime
 2019-11-28                  # type: iso_date
-2019-11-28 13:57:26         # type: iso_datetime
+2019-11-28 13:57:28         # type: iso_datetime
 20 hours ago                # type: timeago
 28. November 2019           # type: custom
 ```
@@ -53,7 +53,7 @@ Note that the month and weekday names, AM/PM, and the date and time formats of `
 
 ## `timezone`
 
-Default is `UTC`. Specify a time zone database name ([reference](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)). This option is especially relevant when using `type: datetime` and `type: iso_datetime`. Note that when using [timeago](http://timeago.yarp.com/) (with `type: timeago`) any difference in time zones between server and client will be handled automatically.
+Default is `UTC`. Specify a time zone database name ([reference](https://en.wikipedia.org/wiki/List_of_tz_database_time_zones)). This option is especially relevant when using `type: datetime` and `type: iso_datetime`. Note that when using [timeago.js](https://github.com/hustcc/timeago.js) (with `type: timeago`) any difference in time zones between server and client will be handled automatically.
 
 === ":octicons-file-code-16: mkdocs.yml"
 
@@ -76,8 +76,8 @@ April 27, 2021                # with `type: date` (default)
 April 27, 2021 13:11:28       # with `type: datetime`
 2 weeks ago                   # with `type: timeago`
 # `locale: es`
-27 de marzo de 2021           # with `type: date`
-27 de marzo de 2021 13:57:28  # with `type: datetime`
+27 de abril de 2021           # with `type: date`
+27 de abril de 2021 13:11:28  # with `type: datetime`
 hace 2 semanas                # with `type: timeago`
 ```
 
