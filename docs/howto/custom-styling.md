@@ -32,5 +32,5 @@ Making all revision dates red is as easy as:
 
     ```yaml
     extra_css:
-        css/extra.css
+        - css/extra.css
     ```
