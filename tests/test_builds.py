@@ -11,7 +11,6 @@ You can reproduce locally with:
 """
 
 # standard lib
-import io
 import itertools
 import logging
 import os
@@ -27,6 +26,7 @@ from unittest.mock import patch
 import git
 import pytest
 from click.testing import CliRunner
+from helpers import capture_plugin_logs, init_test_repo
 
 # MkDocs
 from mkdocs.__main__ import build_command
@@ -74,37 +74,6 @@ def working_directory(path):
         yield
     finally:
         os.chdir(prev_cwd)
-
-
-@contextmanager
-def capture_plugin_logs(level: int = logging.WARNING):
-    """
-    Capture log messages emitted by this plugin.
-
-    We cannot use pytest's `caplog` fixture here: the plugin logs through the
-    'mkdocs' logger tree, and MkDocs sets `propagate = False` on it, so records
-    never reach the root logger that `caplog` listens on.
-
-    Usage:
-    ```python
-    with capture_plugin_logs() as logs:
-        build_docs_setup(path)
-    assert "some message" in logs.getvalue()
-    ```
-    """
-    stream = io.StringIO()
-    handler = logging.StreamHandler(stream)
-    handler.setLevel(level)
-
-    logger = logging.getLogger("mkdocs.plugins.mkdocs_git_revision_date_localized_plugin")
-    previous_level = logger.level
-    logger.addHandler(handler)
-    logger.setLevel(level)
-    try:
-        yield stream
-    finally:
-        logger.removeHandler(handler)
-        logger.setLevel(previous_level)
 
 
 def get_plugin_config_from_mkdocs(mkdocs_path) -> dict:
@@ -169,40 +138,6 @@ def setup_clean_mkdocs_folder(mkdocs_yml_path, output_path):
         shutil.copytree("tests/fixtures/monorepo", str(testproject_path), dirs_exist_ok=True)
 
     return testproject_path
-
-
-def init_test_repo(path) -> git.Repo:
-    """
-    Initializes a git repo with deterministic, isolated configuration for tests.
-
-    The test suite creates many commits in rapid succession. Left to inherit the
-    ambient git configuration, this is non-deterministic across machines:
-    automatic gc/maintenance can run in the background and repack objects while a
-    subsequent commit is reading them, causing the intermittent
-    ``error: invalid object ... Error building trees`` failures we have seen in CI.
-    Inherited commit signing (``commit.gpgsign=true``) is a further source of
-    flakiness and slowness.
-
-    We therefore pin identity, disable signing, and disable automatic
-    gc/maintenance on the repository itself so the tests do not depend on the
-    contributor's (or CI runner's) global git config.
-
-    Args:
-        path: Path in which to initialize the repository
-
-    Returns:
-        repo (git.Repo): git.Repo object
-    """
-    repo = git.Repo.init(path, bare=False)
-    with repo.config_writer() as cw:
-        cw.set_value("user", "name", "Test Person")
-        cw.set_value("user", "email", "testtest@gmail.com")
-        cw.set_value("commit", "gpgsign", "false")
-        cw.set_value("tag", "gpgsign", "false")
-        cw.set_value("gc", "auto", "0")
-        cw.set_value("gc", "autoDetach", "false")
-        cw.set_value("maintenance", "auto", "false")
-    return repo
 
 
 def setup_commit_history(testproject_path):
@@ -564,9 +499,9 @@ def test_material_theme_locale(tmp_path):
     # theme set to 'material' with 'locale' set to 'de'
     testproject_path = validate_mkdocs_file(tmp_path, "tests/fixtures/basic_project/mkdocs_theme_locale.yml")
 
-    # In mkdocs-material, a 'last update' should appear
-    # in english instead of German because you should use 'language' and not locale.
-    # The date will be in german though
+    # In mkdocs-material, a 'last update' should appear in english instead of German
+    # because material reads 'language' and not 'locale'. The dates are in English too,
+    # because material's default 'language: en' takes priority over 'locale'.
     index_file = testproject_path / "site/index.html"
     contents = index_file.read_text(encoding="utf8")
     assert re.search(r"Last update", contents)
@@ -679,7 +614,7 @@ def test_git_in_docs_dir(tmp_path):
     )
 
 
-def test_low_fetch_depth(tmp_path):
+def test_low_fetch_depth(tmp_path, monkeypatch):
     """
     On gitlab and github runners, a GIT might have a low fetch
     depth, which means commits are not available.
@@ -712,14 +647,14 @@ def test_low_fetch_depth(tmp_path):
     assert result.exit_code == 0
 
     # should raise warning
-    os.environ["GITLAB_CI"] = "1"
+    monkeypatch.setenv("GITLAB_CI", "1")
     with capture_plugin_logs() as logs:
         result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0
     assert "Running on a GitLab runner" in logs.getvalue()
 
-    del os.environ["GITLAB_CI"]
-    os.environ["GITHUB_ACTIONS"] = "1"
+    monkeypatch.delenv("GITLAB_CI")
+    monkeypatch.setenv("GITHUB_ACTIONS", "1")
     with capture_plugin_logs() as logs:
         result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0

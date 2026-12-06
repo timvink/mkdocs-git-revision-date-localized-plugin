@@ -1,0 +1,154 @@
+"""Unit tests for the plugin events, without running a full `mkdocs build`."""
+
+from pathlib import Path
+from types import SimpleNamespace
+
+import pytest
+import yaml
+from mkdocs.config import load_config
+from mkdocs.structure.files import File
+from mkdocs.structure.pages import Page
+
+from helpers import init_test_repo
+from mkdocs_git_revision_date_localized_plugin.dates import get_date_formats
+
+PLUGIN = "git-revision-date-localized"
+DATE_TYPES = ["date", "datetime", "datetime-timezone", "iso_date", "iso_datetime", "timeago", "custom"]
+
+
+def load_plugin(config_file):
+    """Load a config and run the plugin's on_config, like the start of a fresh `mkdocs build`."""
+    config = load_config(str(config_file))
+    # MkDocs reuses plugin instances across load_config() calls; start clean like `mkdocs build`
+    config.plugins.on_startup(command="build", dirty=False)
+    plugin = config.plugins[PLUGIN]
+    config = plugin.on_config(config)
+    return config, plugin
+
+
+def make_project(tmp_path, plugin_config: dict | None = None, theme: dict | None = None) -> Path:
+    """Write a mkdocs.yml with an empty docs dir. There is no git repository, so fall back to the build date."""
+    (tmp_path / "docs").mkdir(exist_ok=True)
+    mkdocs_yml = {
+        "site_name": "test",
+        "theme": theme or {"name": "mkdocs"},
+        "plugins": [{PLUGIN: {"fallback_to_build_date": True, "strict": False, **(plugin_config or {})}}],
+    }
+    config_file = tmp_path / "mkdocs.yml"
+    config_file.write_text(yaml.safe_dump(mkdocs_yml))
+    return config_file
+
+
+@pytest.mark.parametrize(
+    "mkdocs_file, locale",
+    [
+        ("mkdocs.yml", "en"),  # Default locale of the mkdocs theme
+        ("mkdocs_plugin_locale.yml", "nl"),
+        ("mkdocs_theme_language.yml", "de"),
+        ("mkdocs_theme_no_locale.yml", "en"),  # Default language of the material theme
+        ("mkdocs_theme_locale_and_language.yml", "zh"),  # The theme's 'language' wins over its 'locale'
+        ("mkdocs_theme_locale_and_language_5char.yml", "pt-BR"),  # The plugin wins over the theme
+    ],
+)
+def test_site_locale_from_fixtures(mkdocs_file, locale):
+    _, plugin = load_plugin(Path("tests/fixtures/basic_project") / mkdocs_file)
+    assert plugin.config["locale"] == locale
+
+
+@pytest.mark.parametrize(
+    "plugin_config, theme, locale",
+    [
+        pytest.param({}, {"name": "mkdocs", "locale": "de"}, "de", id="theme-locale"),
+        pytest.param({"locale": "nl"}, {"name": "mkdocs", "locale": "de"}, "nl", id="plugin-over-theme-locale"),
+        pytest.param({"locale": "nl"}, {"name": "material", "language": "de"}, "nl", id="plugin-over-theme-language"),
+    ],
+)
+def test_site_locale_priority(tmp_path, plugin_config, theme, locale):
+    _, plugin = load_plugin(make_project(tmp_path, plugin_config, theme))
+    assert plugin.config["locale"] == locale
+
+
+@pytest.mark.parametrize(
+    "i18n_locale, meta_locale, locale",
+    [
+        pytest.param("fr", "de", "fr", id="i18n-over-front-matter"),
+        pytest.param(None, "de", "de", id="front-matter-over-site"),
+        pytest.param(None, None, "nl", id="site"),
+    ],
+)
+def test_page_locale_priority(tmp_path, i18n_locale, meta_locale, locale):
+    _, plugin = load_plugin(make_project(tmp_path, {"locale": "nl"}))
+    page = SimpleNamespace(
+        file=SimpleNamespace(locale=i18n_locale),
+        meta={"locale": meta_locale} if meta_locale else {},
+    )
+    assert plugin._get_locale(page) == locale
+
+
+def test_page_meta_and_tags(tmp_path):
+    """Every date the plugin computes reaches page.meta, and every tag in the markdown is replaced."""
+    repo = init_test_repo(tmp_path)
+    author = "Test Person <testtest@gmail.com>"
+    config_file = make_project(tmp_path, {"enable_creation_date": True, "fallback_to_build_date": False})
+    page_path = tmp_path / "docs/page.md"
+    page_path.write_text("v1\n")
+    repo.git.add(".")
+    repo.git.commit(message="create", author=author, date="1500000000")
+    created = repo.git.rev_parse("HEAD")
+    page_path.write_text("v2\n")
+    repo.git.add(".")
+    repo.git.commit(message="update", author=author, date="1600000000")
+    revised = repo.git.rev_parse("HEAD")
+    (tmp_path / "other.txt").write_text("outside the page\n")
+    repo.git.add(".")
+    repo.git.commit(message="site update", author=author, date="1700000000")
+    site_revised = repo.git.rev_parse("HEAD")
+    repo.git.tag("v1.0", revised)
+
+    config, plugin = load_plugin(config_file)
+    file = File("page.md", str(tmp_path / "docs"), str(tmp_path / "site"), True)
+    page = Page(title=None, file=file, config=config)
+    # A hyphenated front matter locale, as written by mkdocs-static-i18n users
+    page.meta = {"locale": "pt-BR"}
+    variables = ["git_revision_date_localized", "git_site_revision_date_localized", "git_creation_date_localized"]
+    markdown = plugin.on_page_markdown(
+        " | ".join("{{ %s }}" % v for v in variables), page, config, files=None
+    )
+
+    # The site revision date only counts commits that touch the docs dir
+    expected = {
+        "git_revision_date_localized": (revised, "v1.0", 1600000000),
+        "git_site_revision_date_localized": (revised, "v1.0", 1600000000),
+        "git_creation_date_localized": (created, "", 1500000000),
+    }
+    assert site_revised not in page.meta.values()
+    for variable, (commit_hash, tag, timestamp) in expected.items():
+        raw = get_date_formats(timestamp, locale="pt-BR")
+        assert page.meta[f"{variable}_hash"] == commit_hash
+        assert page.meta[f"{variable}_tag"] == tag
+        assert {t: page.meta[f"{variable}_raw_{t}"] for t in DATE_TYPES} == raw
+        assert raw["date"] in page.meta[variable]
+        assert page.meta[variable] in markdown
+    assert "{{" not in markdown
+    assert get_date_formats(1600000000, locale="pt-BR")["date"] == "13 de setembro de 2020"
+
+
+def test_timeago_assets(tmp_path):
+    """type: timeago needs its javascript and css on every page, and in the built site."""
+    config, plugin = load_plugin(make_project(tmp_path, {"type": "timeago"}))
+
+    assert [str(js) for js in config["extra_javascript"]][:2] == ["js/timeago.min.js", "js/timeago_mkdocs_material.js"]
+    assert config["extra_css"][0] == "css/timeago.css"
+
+    plugin.on_post_build(config=config)
+    for asset in ["js/timeago.min.js", "js/timeago_mkdocs_material.js", "css/timeago.css"]:
+        assert (Path(config["site_dir"]) / asset).stat().st_size > 0
+
+
+def test_no_timeago_assets_for_other_types(tmp_path):
+    config, plugin = load_plugin(make_project(tmp_path, {"type": "date"}))
+
+    assert not config["extra_javascript"]
+    assert not config["extra_css"]
+    plugin.on_post_build(config=config)
+    assert not (Path(config["site_dir"]) / "js").exists()
