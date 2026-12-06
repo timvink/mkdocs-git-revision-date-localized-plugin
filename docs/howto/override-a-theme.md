@@ -18,8 +18,8 @@ Then you can extend the base `mkdocs` theme by adding a new file `docs/overrides
 === ":octicons-file-code-16: docs/overrides/content.html"
 
     ```html
-    <!-- Overwrites content.html base mkdocs theme, taken from
-    https://github.com/mkdocs/mkdocs/blob/master/mkdocs/themes/mkdocs/content.html -->
+    <!-- Overwrites content.html base mkdocs theme, taken from mkdocs 1.6.1,
+    https://github.com/mkdocs/mkdocs/blob/1.6.1/mkdocs/themes/mkdocs/content.html -->
 
     {% if page.meta.source %}
         <div class="source-links">
@@ -42,9 +42,9 @@ Then you can extend the base `mkdocs` theme by adding a new file `docs/overrides
 
 ## Example: `mkdocs-material` theme
 
-[mkdocs-material](https://squidfunk.github.io/mkdocs-material/) has built-in support for `git_revision_date_localized` and `git_creation_date_localized`. You can see that when viewing their [`source-file.html`](https://github.com/squidfunk/mkdocs-material/blob/master/src/templates/partials/source-file.html) partial.
+[mkdocs-material](https://squidfunk.github.io/mkdocs-material/) has built-in support for `git_revision_date_localized` and `git_creation_date_localized`. You can see that when viewing their [`source-file.html`](https://github.com/squidfunk/mkdocs-material/blob/9.8.2/src/templates/partials/source-file.html) partial.
 
-If you want, you can customize further by [extending the mkdocs-material theme](https://squidfunk.github.io/mkdocs-material/customization/#extending-the-theme) and overriding the `source-file.html` partial as follows:
+If you want, you can customize further by [extending the mkdocs-material theme](https://squidfunk.github.io/mkdocs-material/customization/#extending-the-theme) and overriding the `source-file.html` partial. The override below is the partial from mkdocs-material 9.8.2, unchanged except for one comment that marks where the plugin's variables are used. Material strips the HTML comments when it builds its theme, but your override keeps them, so they show up in the page source. To avoid that, change them to Jinja comments (`{# ... #}`). Keep the license notice, which the MIT license requires in copies:
 
 === ":octicons-file-code-16: mkdocs.yml"
 
@@ -57,35 +57,183 @@ If you want, you can customize further by [extending the mkdocs-material theme](
 === ":octicons-file-code-16: docs/overrides/partials/source-file.html"
 
     ```html
-    {% import "partials/language.html" as lang with context %}
+    <!--
+      Copyright (c) 2016-2025 Martin Donath <martin.donath@squidfunk.com>
 
-    <!-- taken from
-    https://github.com/squidfunk/mkdocs-material/blob/master/src/templates/partials/source-file.html -->
+      Permission is hereby granted, free of charge, to any person obtaining a copy
+      of this software and associated documentation files (the "Software"), to
+      deal in the Software without restriction, including without limitation the
+      rights to use, copy, modify, merge, publish, distribute, sublicense, and/or
+      sell copies of the Software, and to permit persons to whom the Software is
+      furnished to do so, subject to the following conditions:
 
-    <hr />
-    <div class="md-source-file">
-    <small>
+      The above copyright notice and this permission notice shall be included in
+      all copies or substantial portions of the Software.
 
-        <!-- mkdocs-git-revision-date-localized-plugin -->
-        {% if page.meta.git_revision_date_localized %}
-        {{ lang.t("source.file.date.updated") }}:
-        {{ page.meta.git_revision_date_localized }}
-        {% if page.meta.git_creation_date_localized %}
-            <br />
-            {{ lang.t("source.file.date.created") }}:
-            {{ page.meta.git_creation_date_localized }}
+      THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+      IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+      FITNESS FOR A PARTICULAR PURPOSE AND NON-INFRINGEMENT. IN NO EVENT SHALL THE
+      AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+      LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING
+      FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS
+      IN THE SOFTWARE.
+    -->
+
+    <!-- Render date of last update -->
+    {% macro render_updated(date) %}
+      <span class="md-source-file__fact">
+        <span class="md-icon" title="{{ lang.t('source.file.date.updated') }}">
+          {% include ".icons/material/clock-edit-outline.svg" %}
+        </span>
+        {{ date }}
+      </span>
+    {% endmacro %}
+
+    <!-- Render date of creation -->
+    {% macro render_created(date) %}
+      <span class="md-source-file__fact">
+        <span class="md-icon" title="{{ lang.t('source.file.date.created') }}">
+          {% include ".icons/material/clock-plus-outline.svg" %}
+        </span>
+        {{ date }}
+      </span>
+    {% endmacro %}
+
+    <!-- ---------------------------------------------------------------------- -->
+
+    <!-- Render authors -->
+    {% macro render_authors(authors) %}
+      {% set git_authors = config.plugins["git-authors"] %}
+      <span class="md-source-file__fact">
+        <span class="md-icon" title="{{ lang.t('source.file.contributors') }}">
+          {% if authors | length == 1 %}
+            {% include ".icons/material/account.svg" %}
+          {% else %}
+            {% include ".icons/material/account-group.svg" %}
+          {% endif %}
+        </span>
+        <nav>
+          {% for author in authors %}
+            {%- if git_authors.config.show_email_address %}
+            <a href="mailto:{{ author.email }}">
+              {{- author.name -}}
+            </a>
+            {%- else -%}
+              {{- author.name -}}
+            {% endif -%}
+            {%- if loop.revindex > 1 %}, {% endif -%}
+          {% endfor %}
+        </nav>
+      </span>
+    {% endmacro %}
+
+    <!-- ---------------------------------------------------------------------- -->
+
+    <!-- Render committers from GitHub -->
+    {% macro render_committers_github(title) %}
+      <span class="md-icon" title="{{ lang.t('source.file.contributors') }}">
+        {% include ".icons/material/github.svg" %}
+      </span>
+      <span>{{ title }}</span>
+    {% endmacro %}
+
+    <!-- Render committers from GitLab -->
+    {% macro render_committers_gitlab(title) %}
+      <span class="md-icon" title="{{ lang.t('source.file.contributors') }}">
+        {% include ".icons/material/gitlab.svg" %}
+      </span>
+      <span>{{ title }}</span>
+    {% endmacro %}
+
+    <!-- Render committers -->
+    {% macro render_committers(authors) %}
+      <span class="md-source-file__fact">
+        {% if committers_source == "gitlab" %}
+          {{ render_committers_gitlab("GitLab") }}
+        {% else %}
+          {{ render_committers_github("GitHub") }}
+        {% endif %}
+        <nav>
+          {% for author in authors[:4] %}
+            <a
+              href="{{ author.url }}"
+              class="md-author"
+              title="@{{ author.login }}"
+            >
+              {% set separator = "&" if "?" in author.avatar else "?" %}
+              <img
+                src="{{ author.avatar }}{{ separator }}size=72"
+                alt="{{ author.name or 'GitHub user' }}"
+              />
+            </a>
+          {% endfor %}
+
+          <!-- More authors -->
+          {% set more = authors[4:] | length %}
+          {% if more > 0 %}
+            {% if page.edit_url %}
+              <a
+                href="{{ page.edit_url | replace('edit', 'blob') }}"
+                class="md-author md-author--more"
+              >
+                +{{ more }}
+              </a>
+            {% else %}
+              <span class="md-author md-author--more">
+                +{{ more }}
+              </span>
+            {% endif %}
+          {% endif %}
+        </nav>
+      </span>
+    {% endmacro %}
+
+    <!-- ---------------------------------------------------------------------- -->
+
+    {# mkdocs-git-revision-date-localized-plugin: the page.meta.git_*_localized
+       variables below hold the dates this plugin adds #}
+    <!-- Determine date of last update -->
+    {% if page.meta %}
+      {% if page.meta.git_revision_date_localized %}
+        {% set updated = page.meta.git_revision_date_localized %}
+      {% elif page.meta.revision_date %}
+        {% set updated = page.meta.revision_date %}
+      {% endif %}
+
+      <!-- Determine date of creation -->
+      {% if page.meta.git_creation_date_localized %}
+        {% set created = page.meta.git_creation_date_localized %}
+      {% endif %}
+    {% endif %}
+
+    <!-- Source file information -->
+    {% if updated or created or git_info or committers %}
+      <aside class="md-source-file">
+
+        <!-- Date of last update -->
+        {% if updated %}
+          {{ render_updated(updated) }}
         {% endif %}
 
-        <!-- mkdocs-git-revision-date-plugin -->
-        {% elif page.meta.revision_date %}
-        {{ lang.t("source.file.date.updated") }}:
-        {{ page.meta.revision_date }}
+        <!-- Date of creation -->
+        {% if created %}
+          {{ render_created(created) }}
         {% endif %}
-    </small>
-    </div>
+
+        <!-- Authors (git-authors plugin) -->
+        {% if git_info %}
+          {{ render_authors(git_info["page_authors"]) }}
+        {% endif %}
+
+        <!-- Authors (git-committers plugin) -->
+        {% if committers %}
+          {{ render_committers(committers) }}
+        {% endif %}
+      </aside>
+    {% endif %}
     ```
 
-[mkdocs-material](https://squidfunk.github.io/mkdocs-material/) also supports [custom translations](https://squidfunk.github.io/mkdocs-material/setup/changing-the-language/#custom-translations) that you can use to specify alternative translations for `source.file.date.updated` ("Last updated") and `source.file.date.created` ("Created").
+[mkdocs-material](https://squidfunk.github.io/mkdocs-material/) also supports [custom translations](https://squidfunk.github.io/mkdocs-material/setup/changing-the-language/#custom-translations) that you can use to specify alternative translations for `source.file.date.updated` ("Last update") and `source.file.date.created` ("Created"). The partial uses them as the tooltips of the icons.
 
 ## Example: List last updated pages
 
@@ -149,7 +297,7 @@ We can use the [mkdocs template variables](https://www.mkdocs.org/dev-guide/them
 
 Having a correct lastmod in your `sitemap.xml` is important for SEO, as it indicates to Search engines when to re-index pages, see [this blog from Bing](https://blogs.bing.com/webmaster/february-2023/The-Importance-of-Setting-the-lastmod-Tag-in-Your-Sitemap).
 
-[`@thesuperzapper`](https://github.com/thesuperzapper) shared this [override](https://squidfunk.github.io/mkdocs-material/customization/?h=overri#extending-the-theme) in [mkdocs-git-revision-date-localized-plugin#120](https://github.com/timvink/mkdocs-git-revision-date-localized-plugin/issues/120):
+[`@thesuperzapper`](https://github.com/thesuperzapper) shared this [override](https://squidfunk.github.io/mkdocs-material/customization/#extending-the-theme) in [mkdocs-git-revision-date-localized-plugin#120](https://github.com/timvink/mkdocs-git-revision-date-localized-plugin/issues/120):
 
 The `+00:00` offset in this example is only correct with the default `timezone: UTC`, because the raw dates are in the [`timezone`](../options.md#timezone) you set.
 
