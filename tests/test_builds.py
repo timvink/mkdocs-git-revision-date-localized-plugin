@@ -641,9 +641,13 @@ def test_low_fetch_depth(tmp_path, monkeypatch):
     repo.heads.master.set_tracking_branch(origin.refs.master)  # set local "master" to track remote "master
     repo.heads.master.checkout()  # checkout local "master" to working tree
 
-    # should not raise warning
-    result = build_docs_setup(cloned_folder)
+    # should not raise warning outside CI, also when the tests run on a CI runner
+    for name in ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUILD"]:
+        monkeypatch.delenv(name, raising=False)
+    with capture_plugin_logs() as logs:
+        result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0
+    assert "might lead to wrong" not in logs.getvalue()
 
     # should raise warning
     monkeypatch.setenv("GITLAB_CI", "1")

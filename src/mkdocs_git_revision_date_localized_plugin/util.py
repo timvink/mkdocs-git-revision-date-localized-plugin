@@ -201,7 +201,7 @@ class Util:
                 raise err
         except GitCommandError as err:
             # Falling back would hide that git refuses to read the repository at all
-            if "detected dubious ownership" in str(err):
+            if "detected dubious ownership" in str(err.stderr):
                 raise err
             if self.config.get("fallback_to_build_date"):
                 log(

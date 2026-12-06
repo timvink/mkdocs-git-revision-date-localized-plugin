@@ -115,6 +115,15 @@ def test_dubious_ownership_raises_despite_fallback_to_build_date(tmp_path):
         util.get_git_commit_timestamp(str(tmp_path / "page.md"))
 
 
+def test_dubious_ownership_in_path_still_falls_back(tmp_path):
+    """Only git's own diagnostic counts, not the words appearing in the command line."""
+    util = make_util(tmp_path, fallback_to_build_date=True)
+    error = GitCommandError(["git", "log", "detected dubious ownership.md"], 128, stderr="fatal: bad revision")
+
+    with patch.object(Util, "_get_repo", side_effect=error), patch("time.time", return_value=BUILD_TIME):
+        assert util.get_git_commit_timestamp(str(tmp_path / "page.md")) == ("", BUILD_TIME)
+
+
 @pytest.mark.parametrize("error", GIT_ERRORS)
 def test_git_errors_raise_without_fallback_to_build_date(tmp_path, error):
     util = make_util(tmp_path, fallback_to_build_date=False)

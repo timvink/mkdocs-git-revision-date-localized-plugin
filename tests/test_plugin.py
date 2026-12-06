@@ -99,10 +99,14 @@ def test_page_meta_and_tags(tmp_path):
     repo.git.add(".")
     repo.git.commit(message="update", author=author, date="1600000000")
     revised = repo.git.rev_parse("HEAD")
-    (tmp_path / "other.txt").write_text("outside the page\n")
+    (tmp_path / "docs/other.md").write_text("another page\n")
     repo.git.add(".")
-    repo.git.commit(message="site update", author=author, date="1700000000")
+    repo.git.commit(message="site update", author=author, date="1650000000")
     site_revised = repo.git.rev_parse("HEAD")
+    (tmp_path / "other.txt").write_text("outside the docs\n")
+    repo.git.add(".")
+    repo.git.commit(message="outside update", author=author, date="1700000000")
+    outside = repo.git.rev_parse("HEAD")
     repo.git.tag("v1.0", revised)
 
     config, plugin = load_plugin(config_file)
@@ -116,18 +120,17 @@ def test_page_meta_and_tags(tmp_path):
     # The site revision date only counts commits that touch the docs dir
     expected = {
         "git_revision_date_localized": (revised, "v1.0", 1600000000),
-        "git_site_revision_date_localized": (revised, "v1.0", 1600000000),
+        "git_site_revision_date_localized": (site_revised, "", 1650000000),
         "git_creation_date_localized": (created, "", 1500000000),
     }
-    assert site_revised not in page.meta.values()
+    assert outside not in page.meta.values()
     for variable, (commit_hash, tag, timestamp) in expected.items():
         raw = get_date_formats(timestamp, locale="pt-BR")
         assert page.meta[f"{variable}_hash"] == commit_hash
         assert page.meta[f"{variable}_tag"] == tag
         assert {t: page.meta[f"{variable}_raw_{t}"] for t in DATE_TYPES} == raw
         assert raw["date"] in page.meta[variable]
-        assert page.meta[variable] in markdown
-    assert "{{" not in markdown
+    assert markdown == " | ".join(page.meta[v] for v in variables)
     assert get_date_formats(1600000000, locale="pt-BR")["date"] == "13 de setembro de 2020"
 
 
