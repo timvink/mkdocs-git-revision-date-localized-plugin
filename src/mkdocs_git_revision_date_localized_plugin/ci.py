@@ -55,16 +55,15 @@ def raise_ci_warnings(repo, strict: bool = True) -> None:
                 """
         )
 
-    # Azure Devops Pipeline
-    # Does not limit fetch-depth by default
-    elif int(os.getenv("Agent.Source.Git.ShallowFetchDepth", 10e99)) < n_commits:
+    # Azure Devops Pipeline, which sets TF_BUILD. New pipelines fetch with a depth of 1 by default.
+    elif os.getenv("TF_BUILD") is not None:
         log(
             """
                 Running on Azure pipelines with limited
                 fetch-depth might lead to wrong git revision dates due to a shallow git fetch depth.
 
-                Remove any Shallow Fetch settings
-                (see https://docs.microsoft.com/en-us/azure/devops/pipelines/repos/pipeline-options-for-git?view=azure-devops#shallow-fetch).
+                Set `fetchDepth: 0` in your checkout step, or turn off Shallow fetch in the pipeline settings
+                (see https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/steps-checkout#shallow-fetch).
                 """
         )
 
@@ -115,7 +114,10 @@ def is_shallow_clone(repo) -> bool:
     # necessarily the repository root: the repo can live in `docs/`, or be a
     # temporary checkout created by plugins such as monorepo.
     try:
-        return repo.rev_parse("--is-shallow-repository").strip() == "true"
+        answer = repo.rev_parse("--is-shallow-repository").strip()
     except GitCommandError:
-        # '--is-shallow-repository' requires git 2.15 (2017)
-        return os.path.exists(os.path.join(repo.rev_parse("--absolute-git-dir").strip(), "shallow"))
+        answer = ""
+    if answer in ("true", "false"):
+        return answer == "true"
+    # git < 2.15 (2017) has no '--is-shallow-repository' and echoes it back instead
+    return os.path.exists(os.path.join(repo.rev_parse("--absolute-git-dir").strip(), "shallow"))

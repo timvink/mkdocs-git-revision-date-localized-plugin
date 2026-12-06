@@ -49,6 +49,8 @@ def test_get_dates():
         "custom": "01. janeiro 1970",
     }
     assert get_date_formats(0, locale="pt_BR") == expected_output
+    # mkdocs-static-i18n and themes use hyphens, f.e. 'pt-BR'
+    assert get_date_formats(0, locale="pt-BR") == expected_output
 
     # Test with non-existing locale
     with pytest.raises(UnknownLocaleError):
