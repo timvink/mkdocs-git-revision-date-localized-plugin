@@ -15,7 +15,7 @@ Could output the following HTML:
 
 ```django
 Last update:
-<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime">28 November, 2019 13:57:28</span>
+<span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-datetime" title="November 28, 2019 13:57:28 UTC">November 28, 2019 13:57:28</span>
 ```
 
 ## Customizing a class
