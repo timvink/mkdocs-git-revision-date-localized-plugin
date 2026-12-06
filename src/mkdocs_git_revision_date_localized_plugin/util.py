@@ -176,18 +176,15 @@ class Util:
                     ignore_blank_lines=True,
                 ).split("\n")
 
-                # process the commits for the file in reverse-chronological order. Ignore any commit that is on the
-                # ignored list. If the line is empty, we've reached the end and need to use the fallback behavior.
-                for line in lines:
-                    if not line:
-                        # Every commit was ignored, so we have no hash to report either
-                        commit_hash, commit_timestamp = "", ""
+                # Process the commits for the file in reverse-chronological order and take the first
+                # one that is not ignored. If there is none, use the fallback behavior below.
+                commit_hash, commit_timestamp = "", ""
+                for line in filter(None, lines):
+                    line_hash, line_timestamp = line.split(" ")
+                    if not any(line_hash.startswith(x) for x in self.ignored_commits):
+                        commit_hash, commit_timestamp = line_hash, line_timestamp
                         break
-                    commit_hash, commit_timestamp = line.split(" ")
-                    if not any(commit_hash.startswith(x) for x in self.ignored_commits):
-                        break
-                    else:
-                        n_ignored_commits += 1
+                    n_ignored_commits += 1
 
         except (InvalidGitRepositoryError, NoSuchPathError) as err:
             if self.config.get("fallback_to_build_date"):
