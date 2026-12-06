@@ -5,11 +5,11 @@ from types import SimpleNamespace
 
 import pytest
 import yaml
+from helpers import init_test_repo
 from mkdocs.config import load_config
 from mkdocs.structure.files import File
 from mkdocs.structure.pages import Page
 
-from helpers import init_test_repo
 from mkdocs_git_revision_date_localized_plugin.dates import get_date_formats
 
 PLUGIN = "git-revision-date-localized"
@@ -111,9 +111,7 @@ def test_page_meta_and_tags(tmp_path):
     # A hyphenated front matter locale, as written by mkdocs-static-i18n users
     page.meta = {"locale": "pt-BR"}
     variables = ["git_revision_date_localized", "git_site_revision_date_localized", "git_creation_date_localized"]
-    markdown = plugin.on_page_markdown(
-        " | ".join("{{ %s }}" % v for v in variables), page, config, files=None
-    )
+    markdown = plugin.on_page_markdown(" | ".join("{{ " + v + " }}" for v in variables), page, config, files=None)
 
     # The site revision date only counts commits that touch the docs dir
     expected = {
