@@ -4,11 +4,11 @@ import logging
 
 import pytest
 from git import GitCommandError
-
 from helpers import capture_plugin_logs
+
 from mkdocs_git_revision_date_localized_plugin.ci import is_shallow_clone, raise_ci_warnings
 
-CI_VARIABLES = ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "Agent.Source.Git.ShallowFetchDepth"]
+CI_VARIABLES = ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUILD"]
 
 
 class FakeGit:
@@ -39,6 +39,7 @@ def no_ci(monkeypatch):
         ("GITLAB_CI", 49, "Running on a GitLab runner"),
         ("GITHUB_ACTIONS", 1, "Running on GitHub Actions"),
         ("BITBUCKET_BUILD_NUMBER", 49, "Running on bitbucket pipelines"),
+        ("TF_BUILD", 1000, "Running on Azure pipelines"),
     ],
 )
 @pytest.mark.parametrize("strict, level", [(True, "WARNING"), (False, "INFO")])
@@ -65,7 +66,7 @@ def test_deep_enough_shallow_clone_on_ci_does_not_warn(monkeypatch, variable, n_
     assert logs.getvalue() == ""
 
 
-@pytest.mark.parametrize("variable", ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER"])
+@pytest.mark.parametrize("variable", ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUILD"])
 def test_full_clone_on_ci_does_not_warn(monkeypatch, variable):
     monkeypatch.setenv(variable, "1")
     with capture_plugin_logs(logging.INFO) as logs:

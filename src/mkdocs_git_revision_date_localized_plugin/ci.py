@@ -55,9 +55,9 @@ def raise_ci_warnings(repo, strict: bool = True) -> None:
                 """
         )
 
-    # Azure Devops Pipeline
-    # Does not limit fetch-depth by default
-    elif int(os.getenv("Agent.Source.Git.ShallowFetchDepth", 10e99)) < n_commits:
+    # Azure Devops Pipeline, which sets TF_BUILD
+    # Does not limit fetch-depth by default, so a shallow clone means a Shallow Fetch setting
+    elif os.getenv("TF_BUILD") is not None:
         log(
             """
                 Running on Azure pipelines with limited
