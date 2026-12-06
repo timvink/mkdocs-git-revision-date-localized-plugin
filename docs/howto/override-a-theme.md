@@ -4,7 +4,7 @@ You can [customize an existing theme](https://www.mkdocs.org/user-guide/styling-
 
 ## Example: default `mkdocs` theme
 
-To add a revision date to the default `mkdocs` theme, add a `overrides/partials` folder to your `docs` folder and update your `mkdocs.yml` file.
+To add a revision date to the default `mkdocs` theme, add an `overrides` folder to your `docs` folder and update your `mkdocs.yml` file.
 Then you can extend the base `mkdocs` theme by adding a new file `docs/overrides/content.html`:
 
 === ":octicons-file-code-16: mkdocs.yml"
@@ -150,6 +150,8 @@ We can use the [mkdocs template variables](https://www.mkdocs.org/dev-guide/them
 Having a correct lastmod in your `sitemap.xml` is important for SEO, as it indicates to Search engines when to re-index pages, see [this blog from Bing](https://blogs.bing.com/webmaster/february-2023/The-Importance-of-Setting-the-lastmod-Tag-in-Your-Sitemap).
 
 [`@thesuperzapper`](https://github.com/thesuperzapper) shared this [override](https://squidfunk.github.io/mkdocs-material/customization/?h=overri#extending-the-theme) in [mkdocs-git-revision-date-localized-plugin#120](https://github.com/timvink/mkdocs-git-revision-date-localized-plugin/issues/120):
+
+The `+00:00` offset in this example is only correct with the default `timezone: UTC`, because the raw dates are in the [`timezone`](../options.md#timezone) you set.
 
 ```html
 <?xml version="1.0" encoding="UTF-8"?>

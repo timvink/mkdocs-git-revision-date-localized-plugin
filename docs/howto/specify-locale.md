@@ -23,15 +23,7 @@ The [mkdocs-static-i18n](https://github.com/ultrabug/mkdocs-static-i18n) plugin 
 
 ## 2. Page locale set by metadata
 
-The [Metadata](https://python-markdown.github.io/extensions/meta_data/) extension adds the ability to attach arbitrary key-value pairs to a document via front matter written in YAML syntax before the Markdown. Enable it in your `mkdocs.yml`:
-
-```yaml
-# mkdocs.yml
-markdown_extensions:
-  - meta
-```
-
-If set `git-revision-date-localized` will use the `locale` key in a markdown page's frontmatter, for example:
+MkDocs reads [YAML front matter](https://www.mkdocs.org/user-guide/writing-your-docs/#yaml-style-meta-data) at the top of a markdown page. If set, `git-revision-date-localized` will use the `locale` key in a page's front matter, for example:
 
 ```md
 ---
