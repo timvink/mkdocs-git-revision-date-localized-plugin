@@ -18,8 +18,8 @@ Then you can extend the base `mkdocs` theme by adding a new file `docs/overrides
 === ":octicons-file-code-16: docs/overrides/content.html"
 
     ```html
-    <!-- Overwrites content.html base mkdocs theme, taken from
-    https://github.com/mkdocs/mkdocs/blob/master/mkdocs/themes/mkdocs/content.html -->
+    <!-- Overwrites content.html base mkdocs theme, taken from mkdocs 1.6.1,
+    https://github.com/mkdocs/mkdocs/blob/1.6.1/mkdocs/themes/mkdocs/content.html -->
 
     {% if page.meta.source %}
         <div class="source-links">
@@ -297,7 +297,7 @@ We can use the [mkdocs template variables](https://www.mkdocs.org/dev-guide/them
 
 Having a correct lastmod in your `sitemap.xml` is important for SEO, as it indicates to Search engines when to re-index pages, see [this blog from Bing](https://blogs.bing.com/webmaster/february-2023/The-Importance-of-Setting-the-lastmod-Tag-in-Your-Sitemap).
 
-[`@thesuperzapper`](https://github.com/thesuperzapper) shared this [override](https://squidfunk.github.io/mkdocs-material/customization/?h=overri#extending-the-theme) in [mkdocs-git-revision-date-localized-plugin#120](https://github.com/timvink/mkdocs-git-revision-date-localized-plugin/issues/120):
+[`@thesuperzapper`](https://github.com/thesuperzapper) shared this [override](https://squidfunk.github.io/mkdocs-material/customization/#extending-the-theme) in [mkdocs-git-revision-date-localized-plugin#120](https://github.com/timvink/mkdocs-git-revision-date-localized-plugin/issues/120):
 
 The `+00:00` offset in this example is only correct with the default `timezone: UTC`, because the raw dates are in the [`timezone`](../options.md#timezone) you set.
 
