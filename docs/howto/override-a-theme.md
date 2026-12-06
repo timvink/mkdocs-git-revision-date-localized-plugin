@@ -44,7 +44,7 @@ Then you can extend the base `mkdocs` theme by adding a new file `docs/overrides
 
 [mkdocs-material](https://squidfunk.github.io/mkdocs-material/) has built-in support for `git_revision_date_localized` and `git_creation_date_localized`. You can see that when viewing their [`source-file.html`](https://github.com/squidfunk/mkdocs-material/blob/9.8.2/src/templates/partials/source-file.html) partial.
 
-If you want, you can customize further by [extending the mkdocs-material theme](https://squidfunk.github.io/mkdocs-material/customization/#extending-the-theme) and overriding the `source-file.html` partial. The override below is the partial from mkdocs-material 9.8.2, unchanged except for one comment that marks where the plugin's variables are used. Material strips the HTML comments when it builds its theme, but your override keeps them, so they show up in the source of every page. Delete them, or change them to Jinja comments (`{# ... #}`), if you do not want that:
+If you want, you can customize further by [extending the mkdocs-material theme](https://squidfunk.github.io/mkdocs-material/customization/#extending-the-theme) and overriding the `source-file.html` partial. The override below is the partial from mkdocs-material 9.8.2, unchanged except for one comment that marks where the plugin's variables are used. Material strips the HTML comments when it builds its theme, but your override keeps them, so they show up in the page source. To avoid that, change them to Jinja comments (`{# ... #}`). Keep the license notice, which the MIT license requires in copies:
 
 === ":octicons-file-code-16: mkdocs.yml"
 
