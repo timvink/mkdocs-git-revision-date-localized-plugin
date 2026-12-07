@@ -84,7 +84,10 @@ def _get_git_commit_timestamp_in_worker(util: Util, path: str, is_first_commit: 
 def _log_records(records: list[logging.LogRecord]) -> None:
     """Log records from a worker process in this process."""
     for record in records:
-        logging.getLogger(record.name).handle(record)
+        logger = logging.getLogger(record.name)
+        # handle() skips the level check that logging a message does
+        if logger.isEnabledFor(record.levelno):
+            logger.handle(record)
 
 
 class GitRevisionDateLocalizedPlugin(BasePlugin):
