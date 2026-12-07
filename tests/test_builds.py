@@ -35,7 +35,7 @@ from mkdocs.config import load_config
 from mkdocs.structure.files import File
 from mkdocs.structure.pages import Page
 
-from mkdocs_git_revision_date_localized_plugin.ci import commit_count, is_shallow_clone
+from mkdocs_git_revision_date_localized_plugin.ci import is_shallow_clone
 from mkdocs_git_revision_date_localized_plugin.dates import get_date_formats
 
 # package module
@@ -412,12 +412,6 @@ def test_tags_are_replaced(tmp_path, mkdocs_file):
     if plugin_config.get("type") == "timeago":
         pytest.skip("Not necessary to test the JS library")
 
-    # Make sure count_commits() works
-    # We created 11 commits in setup_commit_history()
-    with working_directory(testproject_path):
-        u = Util(config={}, mkdocs_dir=os.getcwd())
-        assert commit_count(u._get_repo("docs/page_with_tag.md")) == 11
-
     # the revision date was in 'setup_commit_history' was set to 1642911026 (Sun Jan 23 2022 04:10:26 GMT+0000)
     # Assert {{ git_revision_date_localized }} is replaced
     date_formats_revision_date = get_date_formats(
@@ -615,9 +609,8 @@ def test_git_in_docs_dir(tmp_path):
 
 def test_low_fetch_depth(tmp_path, monkeypatch):
     """
-    On gitlab and github runners, a GIT might have a low fetch
-    depth, which means commits are not available.
-    This should throw informative errors.
+    A shallow clone, as CI runners often make, misses commits.
+    This should log informative warnings.
     """
 
     testproject_path = setup_clean_mkdocs_folder("tests/fixtures/basic_project/mkdocs.yml", tmp_path)
@@ -641,27 +634,28 @@ def test_low_fetch_depth(tmp_path, monkeypatch):
     repo.heads.master.set_tracking_branch(origin.refs.master)  # set local "master" to track remote "master
     repo.heads.master.checkout()  # checkout local "master" to working tree
 
-    # should not raise warning outside CI, also when the tests run on a CI runner
+    # A shallow clone warns outside CI too, also when the tests run on a CI runner
     for name in ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUILD"]:
         monkeypatch.delenv(name, raising=False)
     with capture_plugin_logs() as logs:
         result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0
-    assert "might lead to wrong" not in logs.getvalue()
+    assert "shallow clone" in logs.getvalue()
+    assert "git fetch --unshallow" in logs.getvalue()
 
-    # should raise warning
+    # On CI the warning says how to fetch the full history there
     monkeypatch.setenv("GITLAB_CI", "1")
     with capture_plugin_logs() as logs:
         result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0
-    assert "Running on a GitLab runner" in logs.getvalue()
+    assert "set GIT_DEPTH to 0" in logs.getvalue()
 
     monkeypatch.delenv("GITLAB_CI")
     monkeypatch.setenv("GITHUB_ACTIONS", "1")
     with capture_plugin_logs() as logs:
         result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0
-    assert "Running on GitHub Actions might" in logs.getvalue()
+    assert "set `fetch-depth: 0`" in logs.getvalue()
 
 
 @pytest.mark.parametrize(
@@ -691,6 +685,27 @@ def test_low_fetch_depth_follows_strict(tmp_path, monkeypatch, mkdocs_yml, abort
         os.chdir(cwd)
 
     assert (result.exit_code != 0) == aborts, result.output
+
+
+@pytest.mark.parametrize(
+    "mkdocs_yml",
+    ["tests/fixtures/basic_project/mkdocs.yml", "tests/fixtures/basic_project/mkdocs_no_parallel.yml"],
+)
+def test_shallow_clone_warns_once_per_repository(tmp_path, monkeypatch, mkdocs_yml):
+    """
+    A depth of 2 on GitHub Actions used to pass without a warning. The docs have
+    pages in several folders, which must not each repeat the warning.
+    """
+    testproject_path = setup_clean_mkdocs_folder(mkdocs_yml, tmp_path)
+    setup_commit_history(testproject_path)
+    cloned_folder = tmp_path.parent / f"{tmp_path.name}-clone"
+    git.Repo.clone_from(testproject_path.as_uri(), str(cloned_folder), depth=2)
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "1")
+    with capture_plugin_logs() as logs:
+        result = build_docs_setup(str(cloned_folder))
+    assert result.exit_code == 0
+    assert logs.getvalue().count("is a shallow clone") == 1
 
 
 @pytest.mark.parametrize(
@@ -792,9 +807,9 @@ def test_parallel_processing_logs_ci_warnings_once_per_directory(tmp_path, monke
         for config_file in ["mkdocs.yml", "mkdocs_no_parallel.yml"]:
             result = CliRunner().invoke(build_command, ["--config-file", config_file])
             assert result.exit_code == 0, result.output
-            counts.append(plain_output(result).count("Running on GitHub Actions"))
+            counts.append(plain_output(result).count("is a shallow clone"))
 
-    assert counts[0] == counts[1] > 0
+    assert counts == [1, 1]
 
 
 def test_mkdocs_genfiles_plugin(tmp_path):
