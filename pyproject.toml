@@ -122,7 +122,6 @@ dev = [
     "pytest>=8.3.5",
     "pytest-cov>=5.0.0",
     "ruff",
-    "pre-commit>=4.5.1",
     "ty>=0.0.13",
     "prek>=0.3.0",
 ]
@@ -135,7 +134,7 @@ dev = [
 override-dependencies = ["pymdown-extensions>=10.21.3"]
 # Python 3.10 is EOL and no longer tested, but requires-python stays at 3.10 so
 # existing users can still install. Lock only for 3.11+ so dev dependencies
-# (such as filelock, whose patched releases need 3.11) are not held back.
+# that need 3.11 are not held back.
 environments = ["python_version >= '3.11'"]
 # Only resolve releases at least a day old, to give the community time to
 # catch compromised packages before they reach this lockfile.
