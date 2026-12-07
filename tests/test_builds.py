@@ -720,13 +720,81 @@ def test_parallel_processing_logs_reach_mkdocs(tmp_path, monkeypatch, start_meth
     monkeypatch.setattr(multiprocessing, "Pool", multiprocessing.get_context(start_method).Pool)
 
     with working_directory(testproject_path):
-        result = CliRunner().invoke(build_command, ["--strict", "--verbose"])
+        result = CliRunner().invoke(build_command, ["--strict"])
 
     assert (result.exit_code != 0) == aborts, result.output
-    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)  # drop colors
-    message = "/uncommitted.md' has no git logs, using current timestamp"
+    output = plain_output(result)
+    message = "uncommitted.md' has no git logs, using current timestamp"
     assert output.count(message) == 1, output
-    assert re.search(rf"^{level} +-  mkdocs_git_revision_date_localized_plugin: '.*{message}$", output, re.M), output
+    assert re.search(rf"{level} - mkdocs_git_revision_date_localized_plugin: '\S*{message}", output), output
+
+
+def plain_output(result) -> str:
+    """The output of a CliRunner result without colors, and with all whitespace as single spaces."""
+    return " ".join(re.sub(r"\x1b\[[0-9;]*m", "", result.output).split())
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="fork is not available")
+def test_parallel_processing_errors_are_logged_then_raised(tmp_path, monkeypatch):
+    """What a failing worker logged is logged once, then its exception aborts the build."""
+    import multiprocessing
+
+    testproject_path = setup_clean_mkdocs_folder("tests/fixtures/basic_project/mkdocs.yml", tmp_path)
+    setup_commit_history(testproject_path)
+    # Forked workers inherit the patch below, spawned ones would not
+    monkeypatch.setattr(multiprocessing, "Pool", multiprocessing.get_context("fork").Pool)
+    get_git_commit_timestamp = Util.get_git_commit_timestamp
+
+    def fail_for_pages(self, path, is_first_commit=False):
+        if path.endswith("index.md"):
+            logging.getLogger("mkdocs.plugins.mkdocs_git_revision_date_localized_plugin.util").error("worker failed")
+            raise RuntimeError("boom")
+        return get_git_commit_timestamp(self, path, is_first_commit)
+
+    monkeypatch.setattr(Util, "get_git_commit_timestamp", fail_for_pages)
+    with working_directory(testproject_path):
+        result = CliRunner().invoke(build_command)
+
+    assert isinstance(result.exception, RuntimeError), result.output
+    # Raised from the traceback in the worker, like multiprocessing does
+    assert "fail_for_pages" in str(result.exception.__cause__)
+    output = plain_output(result)
+    assert output.count("worker failed") == 1, output
+    assert "Could not read the git history in parallel: RuntimeError: boom" in output
+
+
+@pytest.mark.parametrize(
+    "start_method",
+    [
+        "spawn",
+        pytest.param("fork", marks=pytest.mark.skipif(sys.platform == "win32", reason="fork is not available")),
+    ],
+)
+def test_parallel_processing_logs_ci_warnings_once_per_directory(tmp_path, monkeypatch, start_method):
+    """Like a build without parallel processing, workers do not warn about a shallow clone again for every page."""
+    import multiprocessing
+
+    testproject_path = setup_clean_mkdocs_folder("tests/fixtures/basic_project/mkdocs.yml", tmp_path)
+    repo = setup_commit_history(testproject_path)
+    for name in ["sub/a.md", "sub/b.md", "sub/c.md"]:
+        (testproject_path / "docs" / name).parent.mkdir(exist_ok=True)
+        (testproject_path / "docs" / name).write_text("# Page\n")
+    shutil.copy("tests/fixtures/basic_project/mkdocs_no_parallel.yml", testproject_path)
+    repo.git.add(".")
+    repo.git.commit(message="add pages")
+    cloned_folder = tmp_path.parent / f"{tmp_path.name}-clone"
+    git.Repo.clone_from(testproject_path.as_uri(), str(cloned_folder), depth=1)
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "1")
+    monkeypatch.setattr(multiprocessing, "Pool", multiprocessing.get_context(start_method).Pool)
+    counts = []
+    with working_directory(cloned_folder):
+        for config_file in ["mkdocs.yml", "mkdocs_no_parallel.yml"]:
+            result = CliRunner().invoke(build_command, ["--config-file", config_file])
+            assert result.exit_code == 0, result.output
+            counts.append(plain_output(result).count("Running on GitHub Actions"))
+
+    assert counts[0] == counts[1] > 0
 
 
 def test_mkdocs_genfiles_plugin(tmp_path):

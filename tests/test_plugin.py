@@ -177,7 +177,7 @@ def test_worker_collects_log_records(tmp_path, strict, level):
     package_logger = logging.getLogger(PACKAGE_LOGGER_NAME)
     state = (list(package_logger.handlers), package_logger.propagate, package_logger.level)
     try:
-        records, (commit_hash, _) = _get_git_commit_timestamp_in_worker(util, str(page), False, logging.INFO)
+        (commit_hash, _), records = _get_git_commit_timestamp_in_worker(util, str(page), False, logging.INFO)
     finally:
         logging.getLogger("mkdocs").removeHandler(inherited)
 
@@ -190,11 +190,10 @@ def test_worker_collects_log_records(tmp_path, strict, level):
     )
 
 
-def test_worker_returns_exceptions_with_log_records(tmp_path):
+def test_worker_exceptions_carry_log_records(tmp_path):
     """The main process logs what a failing worker logged, then raises its exception."""
     util = Util(config={"strict": True}, mkdocs_dir=str(tmp_path))
-    with patch.object(Util, "_get_repo", side_effect=RuntimeError("boom")):
-        records, outcome = _get_git_commit_timestamp_in_worker(util, str(tmp_path / "page.md"), False, logging.INFO)
+    with patch.object(Util, "_get_repo", side_effect=RuntimeError("boom")), pytest.raises(RuntimeError) as err:
+        _get_git_commit_timestamp_in_worker(util, str(tmp_path / "page.md"), False, logging.INFO)
 
-    assert isinstance(outcome, RuntimeError)
-    assert [(r.levelno, "boom" in r.getMessage()) for r in records] == [(logging.ERROR, True)]
+    assert [(r.levelno, "boom" in r.getMessage()) for r in err.value.log_records] == [(logging.ERROR, True)]

@@ -5,6 +5,7 @@ https://www.mkdocs.org/
 https://github.com/timvink/mkdocs-git-revision-date-localized-plugin/
 """
 
+import contextlib
 import logging
 import os
 import re
@@ -55,7 +56,8 @@ def _get_git_commit_timestamp_in_worker(util: Util, path: str, is_first_commit: 
     its records are collected here instead, and the main process logs them again.
 
     Returns:
-        tuple: the log records, and the commit hash and timestamp, or the exception raised.
+        tuple: the commit hash and timestamp, and the log records. An exception carries
+            the log records in its `log_records` attribute instead.
     """
     package_logger = logging.getLogger(PACKAGE_LOGGER_NAME)
     collector = _RecordCollector()
@@ -65,13 +67,19 @@ def _get_git_commit_timestamp_in_worker(util: Util, path: str, is_first_commit: 
     package_logger.handlers, package_logger.propagate = [collector], False
     package_logger.setLevel(level)
     try:
-        outcome = util.get_git_commit_timestamp(path, is_first_commit)
+        return util.get_git_commit_timestamp(path, is_first_commit), collector.records
     except Exception as err:
-        outcome = err
+        err.log_records = collector.records  # ty: ignore[unresolved-attribute]
+        raise
     finally:
         package_logger.handlers, package_logger.propagate = saved[0], saved[1]
         package_logger.setLevel(saved[2])
-    return collector.records, outcome
+
+
+def _log_records(records: list[logging.LogRecord]) -> None:
+    """Log records from a worker process in this process."""
+    for record in records:
+        logging.getLogger(record.name).handle(record)
 
 
 class GitRevisionDateLocalizedPlugin(BasePlugin):
@@ -287,6 +295,11 @@ class GitRevisionDateLocalizedPlugin(BasePlugin):
 
                 assert Path(abs_src_path).exists()
                 abs_src_path = str(Path(abs_src_path).absolute())
+                # Each task gets a copy of self.util, so find the repository here first. Otherwise
+                # every worker looks it up again, and logs the CI warnings again, for every page.
+                # The worker handles any error, f.e. with fallback_to_build_date.
+                with contextlib.suppress(Exception):
+                    self.util._get_repo(abs_src_path)
                 result = pool.apply_async(
                     _get_git_commit_timestamp_in_worker, args=(self.util, abs_src_path, is_first_commit, level)
                 )
@@ -295,14 +308,15 @@ class GitRevisionDateLocalizedPlugin(BasePlugin):
         pool.join()
         cache = self.created_commits if is_first_commit else self.last_revision_commits
         for abs_src_path, temp_abs_src_path, result in results:
-            records, outcome = result.get()
-            for record in records:
-                logging.getLogger(record.name).handle(record)
-            if isinstance(outcome, Exception):
-                raise outcome
+            try:
+                commit, records = result.get()
+            except Exception as err:
+                _log_records(getattr(err, "log_records", []))
+                raise
+            _log_records(records)
             # Store both the original path and temp path (if different) so cache lookups work either way
             for src_uri in {abs_src_path, temp_abs_src_path}:
-                cache[src_uri] = outcome
+                cache[src_uri] = commit
                 self.cached_source_paths[src_uri] = abs_src_path
 
     def on_files(self, files: Files, config: MkDocsConfig):
