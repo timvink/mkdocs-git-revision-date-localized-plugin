@@ -12,18 +12,14 @@ CI_VARIABLES = ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUI
 
 
 class FakeGit:
-    """Stands in for a GitPython `Repo.git`, answering the two queries ci.py makes."""
+    """Stands in for a GitPython `Repo.git`, answering the shallow clone query ci.py makes."""
 
-    def __init__(self, shallow: bool, n_commits: int = 1):
+    def __init__(self, shallow: bool):
         self.shallow = shallow
-        self.n_commits = n_commits
 
     def rev_parse(self, *args):
         assert args == ("--is-shallow-repository",)
         return "true\n" if self.shallow else "false\n"
-
-    def rev_list(self, *args):
-        return str(self.n_commits)
 
 
 @pytest.fixture(autouse=True)
@@ -34,41 +30,32 @@ def no_ci(monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "variable, n_commits, message",
+    "variable, hint",
     [
-        ("GITLAB_CI", 49, "Running on a GitLab runner"),
-        ("GITHUB_ACTIONS", 1, "Running on GitHub Actions"),
-        ("BITBUCKET_BUILD_NUMBER", 49, "Running on bitbucket pipelines"),
-        ("TF_BUILD", 1000, "Running on Azure pipelines"),
+        ("GITLAB_CI", "set GIT_DEPTH to 0"),
+        ("GITHUB_ACTIONS", "set `fetch-depth: 0`"),
+        ("BITBUCKET_BUILD_NUMBER", "set `clone: depth: full`"),
+        ("TF_BUILD", "set `fetchDepth: 0`"),
+        (None, "git fetch --unshallow"),
     ],
 )
 @pytest.mark.parametrize("strict, level", [(True, "WARNING"), (False, "INFO")])
-def test_shallow_clone_on_ci_warns(monkeypatch, variable, n_commits, message, strict, level):
-    monkeypatch.setenv(variable, "1")
+def test_shallow_clone_warns(monkeypatch, variable, hint, strict, level):
+    """A shallow clone misses older commits whatever its depth, also outside CI."""
+    if variable:
+        monkeypatch.setenv(variable, "1")
     with capture_plugin_logs(logging.INFO) as logs:
-        raise_ci_warnings(FakeGit(shallow=True, n_commits=n_commits), strict=strict)
-    assert logs.getvalue().startswith(level)
-    assert message in logs.getvalue()
+        raise_ci_warnings(FakeGit(shallow=True), strict=strict)
+    [message] = logs.getvalue().splitlines()
+    assert message.startswith(level)
+    assert "shallow clone" in message
+    assert hint in message
 
 
-@pytest.mark.parametrize(
-    "variable, n_commits",
-    [
-        ("GITLAB_CI", 50),
-        ("GITHUB_ACTIONS", 2),
-        ("BITBUCKET_BUILD_NUMBER", 50),
-    ],
-)
-def test_deep_enough_shallow_clone_on_ci_does_not_warn(monkeypatch, variable, n_commits):
-    monkeypatch.setenv(variable, "1")
-    with capture_plugin_logs(logging.INFO) as logs:
-        raise_ci_warnings(FakeGit(shallow=True, n_commits=n_commits))
-    assert logs.getvalue() == ""
-
-
-@pytest.mark.parametrize("variable", ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUILD"])
-def test_full_clone_on_ci_does_not_warn(monkeypatch, variable):
-    monkeypatch.setenv(variable, "1")
+@pytest.mark.parametrize("variable", ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUILD", None])
+def test_full_clone_does_not_warn(monkeypatch, variable):
+    if variable:
+        monkeypatch.setenv(variable, "1")
     with capture_plugin_logs(logging.INFO) as logs:
         raise_ci_warnings(FakeGit(shallow=False))
     assert logs.getvalue() == ""
