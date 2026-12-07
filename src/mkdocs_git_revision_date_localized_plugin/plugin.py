@@ -5,6 +5,7 @@ https://www.mkdocs.org/
 https://github.com/timvink/mkdocs-git-revision-date-localized-plugin/
 """
 
+import logging
 import os
 import re
 import time
@@ -29,6 +30,48 @@ logger = get_plugin_logger(__name__)
 HERE = Path(__file__).parent.absolute()
 
 DATE_TYPES = ("date", "datetime", "iso_date", "iso_datetime", "timeago", "custom")
+
+# Parent of the loggers of all modules in this package
+PACKAGE_LOGGER_NAME = f"mkdocs.plugins.{__package__}"
+
+
+class _RecordCollector(logging.Handler):
+    """Keeps log records, so a worker process can send them back to the main process."""
+
+    def __init__(self):
+        super().__init__()
+        self.records: list[logging.LogRecord] = []
+
+    def emit(self, record: logging.LogRecord) -> None:
+        self.records.append(record)
+
+
+def _get_git_commit_timestamp_in_worker(util: Util, path: str, is_first_commit: bool, level: int):
+    """
+    Run Util.get_git_commit_timestamp() in a worker process and collect what it logs.
+
+    MkDocs prints log messages and counts warnings for `mkdocs build --strict` in the
+    main process. A worker has no MkDocs handlers (spawn) or copies of them (fork), so
+    its records are collected here instead, and the main process logs them again.
+
+    Returns:
+        tuple: the log records, and the commit hash and timestamp, or the exception raised.
+    """
+    package_logger = logging.getLogger(PACKAGE_LOGGER_NAME)
+    collector = _RecordCollector()
+    saved = package_logger.handlers, package_logger.propagate, package_logger.level
+    # Only collect, so that forked workers do not also print through inherited handlers.
+    # Spawned workers have no MkDocs logging setup, so use the level of the main process.
+    package_logger.handlers, package_logger.propagate = [collector], False
+    package_logger.setLevel(level)
+    try:
+        outcome = util.get_git_commit_timestamp(path, is_first_commit)
+    except Exception as err:
+        outcome = err
+    finally:
+        package_logger.handlers, package_logger.propagate = saved[0], saved[1]
+        package_logger.setLevel(saved[2])
+    return collector.records, outcome
 
 
 class GitRevisionDateLocalizedPlugin(BasePlugin):
@@ -222,6 +265,7 @@ class GitRevisionDateLocalizedPlugin(BasePlugin):
     def parallel_compute_commit_timestamps(self, files, original_source: dict | None = None, is_first_commit=False):
         import multiprocessing
 
+        level = logging.getLogger(PACKAGE_LOGGER_NAME).getEffectiveLevel()
         pool = multiprocessing.Pool(processes=min(10, multiprocessing.cpu_count()))
         results = []
         for f in files:
@@ -243,17 +287,23 @@ class GitRevisionDateLocalizedPlugin(BasePlugin):
 
                 assert Path(abs_src_path).exists()
                 abs_src_path = str(Path(abs_src_path).absolute())
-                result = pool.apply_async(self.util.get_git_commit_timestamp, args=(abs_src_path, is_first_commit))
-                # Store both the original path and temp path (if different) so cache lookups work either way
-                results.append((abs_src_path, abs_src_path, result))
-                if temp_abs_src_path != abs_src_path:
-                    results.append((temp_abs_src_path, abs_src_path, result))
+                result = pool.apply_async(
+                    _get_git_commit_timestamp_in_worker, args=(self.util, abs_src_path, is_first_commit, level)
+                )
+                results.append((abs_src_path, temp_abs_src_path, result))
         pool.close()
         pool.join()
         cache = self.created_commits if is_first_commit else self.last_revision_commits
-        for src_uri, source_path, result in results:
-            cache[src_uri] = result.get()
-            self.cached_source_paths[src_uri] = source_path
+        for abs_src_path, temp_abs_src_path, result in results:
+            records, outcome = result.get()
+            for record in records:
+                logging.getLogger(record.name).handle(record)
+            if isinstance(outcome, Exception):
+                raise outcome
+            # Store both the original path and temp path (if different) so cache lookups work either way
+            for src_uri in {abs_src_path, temp_abs_src_path}:
+                cache[src_uri] = outcome
+                self.cached_source_paths[src_uri] = abs_src_path
 
     def on_files(self, files: Files, config: MkDocsConfig):
         """

@@ -693,6 +693,42 @@ def test_low_fetch_depth_follows_strict(tmp_path, monkeypatch, mkdocs_yml, abort
     assert (result.exit_code != 0) == aborts, result.output
 
 
+@pytest.mark.parametrize(
+    "start_method",
+    [
+        "spawn",
+        pytest.param("fork", marks=pytest.mark.skipif(sys.platform == "win32", reason="fork is not available")),
+    ],
+)
+@pytest.mark.parametrize(
+    "mkdocs_yml, level, aborts",
+    [
+        ("tests/fixtures/basic_project/mkdocs.yml", "WARNING", True),
+        ("tests/fixtures/basic_project/mkdocs_not_strict.yml", "INFO", False),
+    ],
+)
+def test_parallel_processing_logs_reach_mkdocs(tmp_path, monkeypatch, start_method, mkdocs_yml, level, aborts):
+    """
+    Messages logged in the worker processes of parallel processing are logged by
+    MkDocs once, so the warning for an uncommitted page fails `mkdocs build --strict`.
+    """
+    import multiprocessing
+
+    testproject_path = setup_clean_mkdocs_folder(mkdocs_yml, tmp_path)
+    setup_commit_history(testproject_path)
+    (testproject_path / "docs/uncommitted.md").write_text("# Uncommitted\n")
+    monkeypatch.setattr(multiprocessing, "Pool", multiprocessing.get_context(start_method).Pool)
+
+    with working_directory(testproject_path):
+        result = CliRunner().invoke(build_command, ["--strict", "--verbose"])
+
+    assert (result.exit_code != 0) == aborts, result.output
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.output)  # drop colors
+    message = "/uncommitted.md' has no git logs, using current timestamp"
+    assert output.count(message) == 1, output
+    assert re.search(rf"^{level} +-  mkdocs_git_revision_date_localized_plugin: '.*{message}$", output, re.M), output
+
+
 def test_mkdocs_genfiles_plugin(tmp_path):
     """
     Make sure the mkdocs-gen-files plugin works correctly.

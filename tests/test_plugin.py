@@ -1,7 +1,10 @@
 """Unit tests for the plugin events, without running a full `mkdocs build`."""
 
+import logging
+import logging.handlers
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 import yaml
@@ -11,6 +14,8 @@ from mkdocs.structure.files import File
 from mkdocs.structure.pages import Page
 
 from mkdocs_git_revision_date_localized_plugin.dates import get_date_formats
+from mkdocs_git_revision_date_localized_plugin.plugin import PACKAGE_LOGGER_NAME, _get_git_commit_timestamp_in_worker
+from mkdocs_git_revision_date_localized_plugin.util import Util
 
 PLUGIN = "git-revision-date-localized"
 DATE_TYPES = ["date", "datetime", "datetime-timezone", "iso_date", "iso_datetime", "timeago", "custom"]
@@ -153,3 +158,43 @@ def test_no_timeago_assets_for_other_types(tmp_path):
     assert not config["extra_css"]
     plugin.on_post_build(config=config)
     assert not (Path(config["site_dir"]) / "js").exists()
+
+
+@pytest.mark.parametrize("strict, level", [(True, logging.WARNING), (False, logging.INFO)])
+def test_worker_collects_log_records(tmp_path, strict, level):
+    """
+    A worker returns its log records instead of logging them through handlers it
+    inherited (fork), and leaves the logger as it found it, for the next task in the pool.
+    """
+    repo = init_test_repo(tmp_path)
+    repo.git.commit(message="init", allow_empty=True)
+    page = tmp_path / "page.md"
+    page.write_text("# Uncommitted\n")
+    util = Util(config={"strict": strict}, mkdocs_dir=str(tmp_path))
+
+    inherited = logging.handlers.BufferingHandler(capacity=100)
+    logging.getLogger("mkdocs").addHandler(inherited)
+    package_logger = logging.getLogger(PACKAGE_LOGGER_NAME)
+    state = (list(package_logger.handlers), package_logger.propagate, package_logger.level)
+    try:
+        records, (commit_hash, _) = _get_git_commit_timestamp_in_worker(util, str(page), False, logging.INFO)
+    finally:
+        logging.getLogger("mkdocs").removeHandler(inherited)
+
+    assert commit_hash == ""
+    assert not inherited.buffer
+    assert (list(package_logger.handlers), package_logger.propagate, package_logger.level) == state
+    assert [(r.name, r.levelno) for r in records] == [(f"{PACKAGE_LOGGER_NAME}.util", level)]
+    assert records[0].getMessage() == (
+        f"mkdocs_git_revision_date_localized_plugin: '{page}' has no git logs, using current timestamp"
+    )
+
+
+def test_worker_returns_exceptions_with_log_records(tmp_path):
+    """The main process logs what a failing worker logged, then raises its exception."""
+    util = Util(config={"strict": True}, mkdocs_dir=str(tmp_path))
+    with patch.object(Util, "_get_repo", side_effect=RuntimeError("boom")):
+        records, outcome = _get_git_commit_timestamp_in_worker(util, str(tmp_path / "page.md"), False, logging.INFO)
+
+    assert isinstance(outcome, RuntimeError)
+    assert [(r.levelno, "boom" in r.getMessage()) for r in records] == [(logging.ERROR, True)]
