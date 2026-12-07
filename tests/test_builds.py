@@ -26,7 +26,7 @@ from unittest.mock import patch
 import git
 import pytest
 from click.testing import CliRunner
-from helpers import capture_plugin_logs, init_test_repo
+from helpers import capture_plugin_logs, init_test_repo, set_ci_env
 
 # MkDocs
 from mkdocs.__main__ import build_command
@@ -635,8 +635,7 @@ def test_low_fetch_depth(tmp_path, monkeypatch):
     repo.heads.master.checkout()  # checkout local "master" to working tree
 
     # A shallow clone warns outside CI too, also when the tests run on a CI runner
-    for name in ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUILD"]:
-        monkeypatch.delenv(name, raising=False)
+    set_ci_env(monkeypatch)
     with capture_plugin_logs() as logs:
         result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0
@@ -644,14 +643,13 @@ def test_low_fetch_depth(tmp_path, monkeypatch):
     assert "git fetch --unshallow" in logs.getvalue()
 
     # On CI the warning says how to fetch the full history there
-    monkeypatch.setenv("GITLAB_CI", "1")
+    set_ci_env(monkeypatch, "GITLAB_CI")
     with capture_plugin_logs() as logs:
         result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0
     assert "set GIT_DEPTH to 0" in logs.getvalue()
 
-    monkeypatch.delenv("GITLAB_CI")
-    monkeypatch.setenv("GITHUB_ACTIONS", "1")
+    set_ci_env(monkeypatch, "GITHUB_ACTIONS")
     with capture_plugin_logs() as logs:
         result = build_docs_setup(cloned_folder)
     assert result.exit_code == 0
@@ -676,7 +674,7 @@ def test_low_fetch_depth_follows_strict(tmp_path, monkeypatch, mkdocs_yml, abort
     cloned_folder = tmp_path.parent / f"{tmp_path.name}-clone"
     git.Repo.clone_from(testproject_path.as_uri(), str(cloned_folder), depth=1)
 
-    monkeypatch.setenv("GITHUB_ACTIONS", "1")
+    set_ci_env(monkeypatch, "GITHUB_ACTIONS")
     cwd = os.getcwd()
     os.chdir(cloned_folder)
     try:
@@ -701,7 +699,7 @@ def test_shallow_clone_warns_once_per_repository(tmp_path, monkeypatch, mkdocs_y
     cloned_folder = tmp_path.parent / f"{tmp_path.name}-clone"
     git.Repo.clone_from(testproject_path.as_uri(), str(cloned_folder), depth=2)
 
-    monkeypatch.setenv("GITHUB_ACTIONS", "1")
+    set_ci_env(monkeypatch, "GITHUB_ACTIONS")
     with capture_plugin_logs() as logs:
         result = build_docs_setup(str(cloned_folder))
     assert result.exit_code == 0
@@ -727,21 +725,53 @@ def test_parallel_processing_logs_reach_mkdocs(tmp_path, monkeypatch, start_meth
     Messages logged in the worker processes of parallel processing are logged by
     MkDocs once, so the warning for an uncommitted page fails `mkdocs build --strict`.
     """
-    import multiprocessing
-
-    testproject_path = setup_clean_mkdocs_folder(mkdocs_yml, tmp_path)
-    setup_commit_history(testproject_path)
+    testproject_path = setup_committed_project(mkdocs_yml, tmp_path)
     (testproject_path / "docs/uncommitted.md").write_text("# Uncommitted\n")
-    monkeypatch.setattr(multiprocessing, "Pool", multiprocessing.get_context(start_method).Pool)
+    use_start_method(monkeypatch, start_method)
 
     with working_directory(testproject_path):
         result = CliRunner().invoke(build_command, ["--strict"])
 
-    assert (result.exit_code != 0) == aborts, result.output
     output = plain_output(result)
+    if aborts:
+        assert result.exit_code == 1, output
+        assert "Aborted with 1 warnings in strict mode!" in output
+    else:
+        assert result.exit_code == 0, output
     message = "uncommitted.md' has no git logs, using current timestamp"
     assert output.count(message) == 1, output
-    assert re.search(rf"{level} - mkdocs_git_revision_date_localized_plugin: '\S*{message}", output), output
+    assert re.search(rf"{level} - mkdocs_git_revision_date_localized_plugin: '[^']*{message}", output), output
+
+
+@pytest.mark.parametrize("option", ["exclude_docs", "draft_docs"])
+def test_parallel_processing_skips_excluded_pages(tmp_path, monkeypatch, option):
+    """Like a build without parallel processing, an uncommitted page that is not built does not warn."""
+    testproject_path = setup_committed_project("tests/fixtures/basic_project/mkdocs.yml", tmp_path)
+    (testproject_path / "docs/uncommitted.md").write_text("# Uncommitted\n")
+    with open(testproject_path / "mkdocs.yml", "a") as f:
+        f.write(f"{option}: uncommitted.md\n")
+
+    with working_directory(testproject_path):
+        result = CliRunner().invoke(build_command, ["--strict"])
+
+    assert result.exit_code == 0, result.output
+    assert "uncommitted.md" not in result.output
+
+
+def setup_committed_project(mkdocs_yml, tmp_path) -> Path:
+    """A test project with the commit history of setup_commit_history(), and every page committed."""
+    testproject_path = setup_clean_mkdocs_folder(mkdocs_yml, tmp_path)
+    repo = setup_commit_history(testproject_path)
+    repo.git.add(".")
+    repo.git.commit(message="commit every page")
+    return testproject_path
+
+
+def use_start_method(monkeypatch, start_method: str) -> None:
+    """Make parallel processing start its worker processes with `start_method`."""
+    import multiprocessing
+
+    monkeypatch.setattr(multiprocessing, "Pool", multiprocessing.get_context(start_method).Pool)
 
 
 def plain_output(result) -> str:
@@ -751,30 +781,34 @@ def plain_output(result) -> str:
 
 @pytest.mark.skipif(sys.platform == "win32", reason="fork is not available")
 def test_parallel_processing_errors_are_logged_then_raised(tmp_path, monkeypatch):
-    """What a failing worker logged is logged once, then its exception aborts the build."""
-    import multiprocessing
-
+    """
+    What every worker logged is logged once, in file order, then the first exception
+    aborts the build, also when later pages still finished.
+    """
     testproject_path = setup_clean_mkdocs_folder("tests/fixtures/basic_project/mkdocs.yml", tmp_path)
     setup_commit_history(testproject_path)
     # Forked workers inherit the patch below, spawned ones would not
-    monkeypatch.setattr(multiprocessing, "Pool", multiprocessing.get_context("fork").Pool)
+    use_start_method(monkeypatch, "fork")
     get_git_commit_timestamp = Util.get_git_commit_timestamp
 
-    def fail_for_pages(self, path, is_first_commit=False):
+    def fail_for_index(self, path, is_first_commit=False):
+        # index.md is the first page, subpage.md comes later and is not committed
         if path.endswith("index.md"):
             logging.getLogger("mkdocs.plugins.mkdocs_git_revision_date_localized_plugin.util").error("worker failed")
             raise RuntimeError("boom")
         return get_git_commit_timestamp(self, path, is_first_commit)
 
-    monkeypatch.setattr(Util, "get_git_commit_timestamp", fail_for_pages)
+    monkeypatch.setattr(Util, "get_git_commit_timestamp", fail_for_index)
     with working_directory(testproject_path):
         result = CliRunner().invoke(build_command)
 
     assert isinstance(result.exception, RuntimeError), result.output
     # Raised from the traceback in the worker, like multiprocessing does
-    assert "fail_for_pages" in str(result.exception.__cause__)
+    assert "fail_for_index" in str(result.exception.__cause__)
     output = plain_output(result)
     assert output.count("worker failed") == 1, output
+    assert output.count("subpage.md' has no git logs") == 1, output
+    assert output.index("worker failed") < output.index("subpage.md' has no git logs")
     assert "Could not read the git history in parallel: RuntimeError: boom" in output
 
 
@@ -787,8 +821,6 @@ def test_parallel_processing_errors_are_logged_then_raised(tmp_path, monkeypatch
 )
 def test_parallel_processing_logs_ci_warnings_once_per_directory(tmp_path, monkeypatch, start_method):
     """Like a build without parallel processing, workers do not warn about a shallow clone again for every page."""
-    import multiprocessing
-
     testproject_path = setup_clean_mkdocs_folder("tests/fixtures/basic_project/mkdocs.yml", tmp_path)
     repo = setup_commit_history(testproject_path)
     for name in ["sub/a.md", "sub/b.md", "sub/c.md"]:
@@ -800,8 +832,8 @@ def test_parallel_processing_logs_ci_warnings_once_per_directory(tmp_path, monke
     cloned_folder = tmp_path.parent / f"{tmp_path.name}-clone"
     git.Repo.clone_from(testproject_path.as_uri(), str(cloned_folder), depth=1)
 
-    monkeypatch.setenv("GITHUB_ACTIONS", "1")
-    monkeypatch.setattr(multiprocessing, "Pool", multiprocessing.get_context(start_method).Pool)
+    set_ci_env(monkeypatch, "GITHUB_ACTIONS")
+    use_start_method(monkeypatch, start_method)
     counts = []
     with working_directory(cloned_folder):
         for config_file in ["mkdocs.yml", "mkdocs_no_parallel.yml"]:

@@ -5,7 +5,6 @@ https://www.mkdocs.org/
 https://github.com/timvink/mkdocs-git-revision-date-localized-plugin/
 """
 
-import contextlib
 import logging
 import os
 import re
@@ -44,6 +43,12 @@ class _RecordCollector(logging.Handler):
         self.records: list[logging.LogRecord] = []
 
     def emit(self, record: logging.LogRecord) -> None:
+        # Like logging.handlers.QueueHandler.prepare(), keep only text, which always pickles.
+        # The formatters in the main process still add the traceback from exc_text.
+        record.msg, record.args = record.getMessage(), None
+        if record.exc_info:
+            record.exc_text = record.exc_text or logging.Formatter().formatException(record.exc_info)
+            record.exc_info = None
         self.records.append(record)
 
 
@@ -283,6 +288,9 @@ class GitRevisionDateLocalizedPlugin(BasePlugin):
                 continue
             elif f.abs_src_path is None:
                 continue
+            # Pages left out by exclude_docs or draft_docs (MkDocs >= 1.5) are not rendered
+            elif getattr(f, "inclusion", None) is not None and f.inclusion.is_excluded():
+                continue
             elif exclude(f.src_path, self.config.get("exclude", [])):
                 continue
             else:
@@ -295,11 +303,6 @@ class GitRevisionDateLocalizedPlugin(BasePlugin):
 
                 assert Path(abs_src_path).exists()
                 abs_src_path = str(Path(abs_src_path).absolute())
-                # Each task gets a copy of self.util, so find the repository here first. Otherwise
-                # every worker looks it up again, and logs the CI warnings again, for every page.
-                # The worker handles any error, f.e. with fallback_to_build_date.
-                with contextlib.suppress(Exception):
-                    self.util._get_repo(abs_src_path)
                 result = pool.apply_async(
                     _get_git_commit_timestamp_in_worker, args=(self.util, abs_src_path, is_first_commit, level)
                 )
@@ -307,17 +310,22 @@ class GitRevisionDateLocalizedPlugin(BasePlugin):
         pool.close()
         pool.join()
         cache = self.created_commits if is_first_commit else self.last_revision_commits
+        # Log what every worker logged, in file order, before raising the first error
+        first_error = None
         for abs_src_path, temp_abs_src_path, result in results:
             try:
                 commit, records = result.get()
             except Exception as err:
                 _log_records(getattr(err, "log_records", []))
-                raise
+                first_error = first_error or err
+                continue
             _log_records(records)
             # Store both the original path and temp path (if different) so cache lookups work either way
             for src_uri in {abs_src_path, temp_abs_src_path}:
                 cache[src_uri] = commit
                 self.cached_source_paths[src_uri] = abs_src_path
+        if first_error is not None:
+            raise first_error
 
     def on_files(self, files: Files, config: MkDocsConfig):
         """

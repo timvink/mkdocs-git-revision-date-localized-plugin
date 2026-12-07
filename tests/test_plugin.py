@@ -2,6 +2,8 @@
 
 import logging
 import logging.handlers
+import pickle
+import threading
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -188,6 +190,31 @@ def test_worker_collects_log_records(tmp_path, strict, level):
     assert records[0].getMessage() == (
         f"mkdocs_git_revision_date_localized_plugin: '{page}' has no git logs, using current timestamp"
     )
+
+
+def test_worker_log_records_pickle(tmp_path):
+    """
+    Records with a traceback or arguments that do not pickle still reach the main
+    process, with their message and traceback as text.
+    """
+    util_logger = logging.getLogger(f"{PACKAGE_LOGGER_NAME}.util")
+
+    def log_with_traceback(self, path, is_first_commit=False):
+        try:
+            raise ValueError("bad value")
+        except ValueError:
+            util_logger.exception("lock %s failed", threading.Lock())
+        return "", 0
+
+    util = Util(config={"strict": True}, mkdocs_dir=str(tmp_path))
+    with patch.object(Util, "get_git_commit_timestamp", log_with_traceback):
+        _, records = _get_git_commit_timestamp_in_worker(util, str(tmp_path / "page.md"), False, logging.INFO)
+
+    [record] = pickle.loads(pickle.dumps(records))
+    formatted = logging.Formatter("%(message)s").format(record)
+    assert formatted.startswith("lock <unlocked _thread.lock object")
+    assert "Traceback (most recent call last)" in formatted
+    assert "ValueError: bad value" in formatted
 
 
 def test_worker_exceptions_carry_log_records(tmp_path):
