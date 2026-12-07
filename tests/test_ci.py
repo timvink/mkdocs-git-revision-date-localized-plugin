@@ -12,12 +12,14 @@ CI_VARIABLES = ["GITLAB_CI", "GITHUB_ACTIONS", "BITBUCKET_BUILD_NUMBER", "TF_BUI
 
 
 class FakeGit:
-    """Stands in for a GitPython `Repo.git`, answering the shallow clone query ci.py makes."""
+    """Stands in for a GitPython `Repo.git`, answering the queries ci.py makes."""
 
     def __init__(self, shallow: bool):
         self.shallow = shallow
 
     def rev_parse(self, *args):
+        if args == ("--show-toplevel",):
+            return "/repo\n"
         assert args == ("--is-shallow-repository",)
         return "true\n" if self.shallow else "false\n"
 
@@ -34,7 +36,7 @@ def no_ci(monkeypatch):
     [
         ("GITLAB_CI", "set GIT_DEPTH to 0"),
         ("GITHUB_ACTIONS", "set `fetch-depth: 0`"),
-        ("BITBUCKET_BUILD_NUMBER", "set `clone: depth: full`"),
+        ("BITBUCKET_BUILD_NUMBER", "set `depth: full` under `clone:`"),
         ("TF_BUILD", "set `fetchDepth: 0`"),
         (None, "git fetch --unshallow"),
     ],
@@ -48,7 +50,7 @@ def test_shallow_clone_warns(monkeypatch, variable, hint, strict, level):
         raise_ci_warnings(FakeGit(shallow=True), strict=strict)
     [message] = logs.getvalue().splitlines()
     assert message.startswith(level)
-    assert "shallow clone" in message
+    assert "repository at '/repo' is a shallow clone" in message
     assert hint in message
 
 

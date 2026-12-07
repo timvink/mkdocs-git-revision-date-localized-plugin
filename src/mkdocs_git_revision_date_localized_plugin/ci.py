@@ -20,7 +20,7 @@ CI_HINTS = {
     "(see https://github.com/actions/checkout).",
     "TF_BUILD": "On Azure Pipelines, set `fetchDepth: 0` in your checkout step or turn off Shallow fetch "
     "(see https://learn.microsoft.com/en-us/azure/devops/pipelines/yaml-schema/steps-checkout#shallow-fetch).",
-    "BITBUCKET_BUILD_NUMBER": "On Bitbucket Pipelines, set `clone: depth: full` "
+    "BITBUCKET_BUILD_NUMBER": "On Bitbucket Pipelines, set `depth: full` under `clone:` "
     "(see https://support.atlassian.com/bitbucket-cloud/docs/git-clone-behavior/).",
 }
 
@@ -45,7 +45,8 @@ def raise_ci_warnings(repo, strict: bool = True) -> None:
         (hint for variable, hint in CI_HINTS.items() if os.getenv(variable) is not None),
         "Fetch the full git history, for example with `git fetch --unshallow`.",
     )
-    log(f"The git repository is a shallow clone, so revision dates might be wrong. {hint}")
+    top_level = repo.rev_parse("--show-toplevel").strip()
+    log(f"The git repository at '{top_level}' is a shallow clone, so revision dates might be wrong. {hint}")
 
 
 def is_shallow_clone(repo) -> bool:

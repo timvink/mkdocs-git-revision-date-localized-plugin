@@ -687,6 +687,27 @@ def test_low_fetch_depth_follows_strict(tmp_path, monkeypatch, mkdocs_yml, abort
     assert (result.exit_code != 0) == aborts, result.output
 
 
+@pytest.mark.parametrize(
+    "mkdocs_yml",
+    ["tests/fixtures/basic_project/mkdocs.yml", "tests/fixtures/basic_project/mkdocs_no_parallel.yml"],
+)
+def test_shallow_clone_warns_once_per_repository(tmp_path, monkeypatch, mkdocs_yml):
+    """
+    A depth of 2 on GitHub Actions used to pass without a warning. The docs have
+    pages in several folders, which must not each repeat the warning.
+    """
+    testproject_path = setup_clean_mkdocs_folder(mkdocs_yml, tmp_path)
+    setup_commit_history(testproject_path)
+    cloned_folder = tmp_path.parent / f"{tmp_path.name}-clone"
+    git.Repo.clone_from(testproject_path.as_uri(), str(cloned_folder), depth=2)
+
+    monkeypatch.setenv("GITHUB_ACTIONS", "1")
+    with capture_plugin_logs() as logs:
+        result = build_docs_setup(str(cloned_folder))
+    assert result.exit_code == 0
+    assert logs.getvalue().count("is a shallow clone") == 1
+
+
 def test_mkdocs_genfiles_plugin(tmp_path):
     """
     Make sure the mkdocs-gen-files plugin works correctly.
