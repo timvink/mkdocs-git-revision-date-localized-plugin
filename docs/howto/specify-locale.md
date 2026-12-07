@@ -55,6 +55,8 @@ theme:
   language: en
 ```
 
+If a theme sets both, `language` wins over `locale`. [Material for MkDocs](https://squidfunk.github.io/mkdocs-material/) always sets `language` (default `en`), so with Material use `theme.language`: a `theme.locale` has no effect.
+
 ## 5. Fallback locale
 
 If no `locale` is specified anywhere, the fallback is English with the US date format (`en`).
