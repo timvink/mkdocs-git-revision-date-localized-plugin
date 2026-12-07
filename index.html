@@ -741,9 +741,9 @@
 <h3 id="note-when-using-build-systems-like-github-actions"><strong>Note when using build systems like Github Actions</strong></h3>
 <p>This plugin needs access to the last commit that touched a specific file to be able to retrieve the date. By default many CI/CD build systems only retrieve the last commit, which means you might need to change your CI/CD settings:</p>
 <ul>
-<li>Github Actions: set <code>fetch-depth</code> to <code>0</code> (<a href="https://github.com/actions/checkout">docs</a>)</li></li>
-<li>Gitlab Runners: set <code>GIT_DEPTH</code> to <code>0</code> (<a href="https://docs.gitlab.com/ee/ci/pipelines/settings.html#limit-the-number-of-changes-fetched-during-clone">docs</a>)</li></li>
-<li>Bitbucket pipelines: set <code>clone: depth: full</code> (<a href="https://support.atlassian.com/bitbucket-cloud/docs/configure-bitbucket-pipelinesyml/">docs</a>)</li></li>
+<li>Github Actions: set <code>fetch-depth</code> to <code>0</code> (<a href="https://github.com/actions/checkout">docs</a>)</li>
+<li>Gitlab Runners: set <code>GIT_DEPTH</code> to <code>0</code> (<a href="https://docs.gitlab.com/ee/ci/pipelines/settings.html#limit-the-number-of-changes-fetched-during-clone">docs</a>)</li>
+<li>Bitbucket pipelines: set <code>clone: depth: full</code> (<a href="https://support.atlassian.com/bitbucket-cloud/docs/configure-bitbucket-pipelinesyml/">docs</a>)</li>
 <li>Azure Devops pipelines: set <code>Agent.Source.Git.ShallowFetchDepth</code> to something very high like <code>10e99</code> (<a href="https://docs.microsoft.com/en-us/azure/devops/pipelines/repos/pipeline-options-for-git?view=azure-devops#shallow-fetch">docs</a>)</li>
 </ul>
 <p><em>Tip</em>: You can speed up your builds for large codebases by running git garbage collection (<code>git gc</code>) occasionly. You can also use <em>sparse checkouts</em> to only apply the fetch-depth 0 for the folders we're interested (credits Martin <a href="https://x.com/squidfunk/status/1705279829770150291">in this tweet</a>):</p>

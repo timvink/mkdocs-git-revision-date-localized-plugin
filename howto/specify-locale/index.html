@@ -712,8 +712,8 @@
 <div class="highlight"><pre><span></span><code><span class="l l-Scalar l-Scalar-Plain">April 27, 2021</span><span class="w">                </span><span class="c1"># `locale: en` with `type: date` (default)</span>
 <span class="l l-Scalar l-Scalar-Plain">April 27, 2021 13:11:28</span><span class="w">       </span><span class="c1"># `locale: en` with `type: datetime`</span>
 <span class="l l-Scalar l-Scalar-Plain">2 weeks ago</span><span class="w">                   </span><span class="c1"># `locale: en` with `type: timeago`</span>
-<span class="l l-Scalar l-Scalar-Plain">27 de marzo de 2021</span><span class="w">           </span><span class="c1"># `locale: es` with `type: date`</span>
-<span class="l l-Scalar l-Scalar-Plain">27 de marzo de 2021 13:57:28</span><span class="w">  </span><span class="c1"># `locale: es` with `type: datetime`</span>
+<span class="l l-Scalar l-Scalar-Plain">27 de abril de 2021</span><span class="w">           </span><span class="c1"># `locale: es` with `type: date`</span>
+<span class="l l-Scalar l-Scalar-Plain">27 de abril de 2021 13:11:28</span><span class="w">  </span><span class="c1"># `locale: es` with `type: datetime`</span>
 <span class="l l-Scalar l-Scalar-Plain">hace 2 semanas</span><span class="w">                </span><span class="c1"># `locale: es` with `type: timeago`</span>
 </code></pre></div>
 <p>You can set the <code>locale</code> in different locations, both for your entire site and on a per-page basis. If specified multiple times <code>git-revision-date-localized</code> will use the <code>locale</code> that is most specific to a page.</p>
@@ -721,12 +721,7 @@
 <h2 id="1-page-locale-set-by-the-i18n-plugin">1. Page locale set by the <code>i18n</code> plugin</h2>
 <p>The <a href="https://github.com/ultrabug/mkdocs-static-i18n">mkdocs-static-i18n</a> plugin helps you support multiple language versions of your site. When enabled, <code>i18n</code> will add a <code>locale</code> attribute to each markdown page that <code>git-revision-date-localized</code> will use.</p>
 <h2 id="2-page-locale-set-by-metadata">2. Page locale set by metadata</h2>
-<p>The <a href="https://python-markdown.github.io/extensions/meta_data/">Metadata</a> extension adds the ability to attach arbitrary key-value pairs to a document via front matter written in YAML syntax before the Markdown. Enable it in your <code>mkdocs.yml</code>:</p>
-<div class="highlight"><pre><span></span><code><span class="c1"># mkdocs.yml</span>
-<span class="nt">markdown_extensions</span><span class="p">:</span>
-<span class="w">  </span><span class="p p-Indicator">-</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">meta</span>
-</code></pre></div>
-<p>If set <code>git-revision-date-localized</code> will use the <code>locale</code> key in a markdown page's frontmatter, for example:</p>
+<p>MkDocs reads <a href="https://www.mkdocs.org/user-guide/writing-your-docs/#yaml-style-meta-data">YAML front matter</a> at the top of a markdown page. If set, <code>git-revision-date-localized</code> will use the <code>locale</code> key in a page's front matter, for example:</p>
 <div class="highlight"><pre><span></span><code>---
 <span class="gu">locale: en</span>
 <span class="gu">---</span>
@@ -746,6 +741,7 @@
 <span class="nt">theme</span><span class="p">:</span>
 <span class="w">  </span><span class="nt">language</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">en</span>
 </code></pre></div>
+<p>If a theme sets both, <code>language</code> wins over <code>locale</code>. <a href="https://squidfunk.github.io/mkdocs-material/">Material for MkDocs</a> always sets <code>language</code> (default <code>en</code>), so with Material use <code>theme.language</code>: a <code>theme.locale</code> has no effect.</p>
 <h2 id="5-fallback-locale">5. Fallback locale</h2>
 <p>If no <code>locale</code> is specified anywhere, the fallback is English with the US date format (<code>en</code>).</p>
 <div class="admonition info">
@@ -781,7 +777,7 @@
     <span class="md-icon" title="Last update">
       <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M21 13.1c-.1 0-.3.1-.4.2l-1 1 2.1 2.1 1-1c.2-.2.2-.6 0-.8l-1.3-1.3c-.1-.1-.2-.2-.4-.2m-1.9 1.8-6.1 6V23h2.1l6.1-6.1zM12.5 7v5.2l4 2.4-1 1L11 13V7zM11 21.9c-5.1-.5-9-4.8-9-9.9C2 6.5 6.5 2 12 2c5.3 0 9.6 4.1 10 9.3-.3-.1-.6-.2-1-.2s-.7.1-1 .2C19.6 7.2 16.2 4 12 4c-4.4 0-8 3.6-8 8 0 4.1 3.1 7.5 7.1 7.9l-.1.2z"/></svg>
     </span>
-    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 2, 2026 09:18:40 CET"><span class="timeago" datetime="2026-12-02T09:18:40+01:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 2, 2026 09:18:40 CET">2026-12-02</span>
+    <span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-timeago" title="December 7, 2026 14:20:05 CET"><span class="timeago" datetime="2026-12-07T14:20:05+01:00" locale="en"></span></span><span class="git-revision-date-localized-plugin git-revision-date-localized-plugin-iso_date" title="December 7, 2026 14:20:05 CET">2026-12-07</span>
   </span>
 
     
