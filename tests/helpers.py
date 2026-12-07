@@ -6,6 +6,8 @@ from contextlib import contextmanager
 
 import git
 
+from mkdocs_git_revision_date_localized_plugin.ci import CI_HINTS
+
 
 @contextmanager
 def capture_plugin_logs(level: int = logging.WARNING):
@@ -37,6 +39,14 @@ def capture_plugin_logs(level: int = logging.WARNING):
     finally:
         logger.removeHandler(handler)
         logger.setLevel(previous_level)
+
+
+def set_ci_env(monkeypatch, name: str | None = None) -> None:
+    """Remove the variables of every CI system, then set `name`, so tests behave the same on a CI runner."""
+    for variable in CI_HINTS:
+        monkeypatch.delenv(variable, raising=False)
+    if name:
+        monkeypatch.setenv(name, "1")
 
 
 def init_test_repo(path) -> git.Repo:
