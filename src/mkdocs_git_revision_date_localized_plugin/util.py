@@ -35,6 +35,10 @@ class Util:
         # every page (the site revision commit especially), so cache them.
         # Invalidated in _get_repo() whenever a new repository shows up.
         self.tag_cache: dict[str, str] = {}
+        # Git directories already checked for a shallow clone, so each repository warns once
+        # per build instead of once per docs folder. Parallel workers get a copy of this set,
+        # which already holds the docs repository that on_config() looked up.
+        self.checked_git_dirs: set[str] = set()
 
         ignore_commits_file = self.config.get("ignored_commits_file")
         if ignore_commits_file:
@@ -52,9 +56,10 @@ class Util:
             # Tags are looked up across every known repository, so a new one can
             # turn a previously cached "no tag" answer into a hit.
             self.tag_cache.clear()
-            # Checks if user is running builds on CI
-            # and raise appropriate warnings
-            raise_ci_warnings(self.repo_cache[path], strict=self.config.get("strict", True))
+            git_dir = self.repo_cache[path].rev_parse("--absolute-git-dir").strip()
+            if git_dir not in self.checked_git_dirs:
+                self.checked_git_dirs.add(git_dir)
+                raise_ci_warnings(self.repo_cache[path], strict=self.config.get("strict", True))
 
         return self.repo_cache[path]
 
