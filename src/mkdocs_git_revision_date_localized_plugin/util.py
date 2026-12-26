@@ -16,7 +16,10 @@ from mkdocs.plugins import get_plugin_logger
 
 from mkdocs_git_revision_date_localized_plugin.ci import raise_ci_warnings
 from mkdocs_git_revision_date_localized_plugin.dates import get_date_formats
-from mkdocs_git_revision_date_localized_plugin.git_follow_workaround import find_creation_past_renames
+from mkdocs_git_revision_date_localized_plugin.git_follow_workaround import (
+    LITERAL_PATHSPECS,
+    find_creation_past_renames,
+)
 
 logger = get_plugin_logger(__name__)
 
@@ -157,6 +160,7 @@ class Util:
                     diff_filter="Ar",
                     no_show_signature=True,
                     follow=follow_option,
+                    env=LITERAL_PATHSPECS,
                 ).strip()
                 if lines == "" and follow_option:
                     # git >= 2.56.0: --follow can stop at a rename, see git_follow_workaround
@@ -179,6 +183,7 @@ class Util:
                     follow=follow_option,
                     ignore_all_space=True,
                     ignore_blank_lines=True,
+                    env=LITERAL_PATHSPECS,
                 ).split("\n")
 
                 # Process the commits for the file in reverse-chronological order and take the first

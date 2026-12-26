@@ -76,6 +76,26 @@ def test_ignored_commits_do_not_affect_creation_date(page_history, tmp_path):
     assert util.get_git_commit_timestamp(str(page), is_first_commit=True) == (hashes[1], 1500000000)
 
 
+@pytest.mark.parametrize("follow", [True, False])
+@pytest.mark.parametrize("is_first_commit", [True, False])
+def test_page_name_is_not_read_as_glob_pattern(tmp_path, follow, is_first_commit):
+    """'page[1].md' as a pattern matches 'page1.md', which is both older and more recently updated."""
+    repo = init_test_repo(tmp_path)
+    for name, content, date in [
+        ("page1.md", "Another page\n", 1400000000),
+        ("page[1].md", "The page to look up\n", 1500000000),
+        ("page1.md", "Another page, updated\n", 1600000000),
+    ]:
+        (tmp_path / name).write_text(content)
+        repo.git.add(all=True)
+        repo.git.commit(message=name, author=AUTHOR, date=str(date))
+
+    util = make_util(tmp_path, enable_git_follow=follow)
+
+    _, timestamp = util.get_git_commit_timestamp(str(tmp_path / "page[1].md"), is_first_commit)
+    assert timestamp == 1500000000
+
+
 @pytest.mark.parametrize("strict, level", [(True, "WARNING"), (False, "INFO")])
 def test_strict_sets_level_of_no_git_logs_message(page_history, tmp_path, strict, level):
     """Only strict mode logs warnings, which `mkdocs build --strict` turns into errors."""
