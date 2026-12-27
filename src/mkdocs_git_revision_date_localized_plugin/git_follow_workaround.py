@@ -21,7 +21,7 @@ import os
 
 from git import Git, GitCommandError
 
-# Names from history must not be read as glob patterns (f.e. "old[1].md")
+# File names must not be read as glob patterns (f.e. "old[1].md")
 LITERAL_PATHSPECS = {"GIT_LITERAL_PATHSPECS": "1"}
 
 
